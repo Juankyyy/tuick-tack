@@ -1093,6 +1093,8 @@ func (m *Model) drawModal(c *canvas.Canvas, base rect) {
 		m.drawSound(c, base)
 	case modalTheme:
 		m.drawThemes(c, base)
+	case modalMiniTimer:
+		m.drawMiniTimer(c, base)
 	case modalUpdate:
 		m.drawUpdate(c, base)
 	case modalStats:
@@ -1172,7 +1174,9 @@ var helpColumns = [2][]helpLine{
 
 func init() {
 	if platformMiniTimer {
-		helpColumns[1] = append(helpColumns[1], helpLine{helpLineRow, copy.HelpMiniTimer})
+		helpColumns[1] = append(helpColumns[1],
+			helpLine{helpLineRow, copy.HelpMiniTimer},
+			helpLine{helpLineRow, copy.HelpMiniTimerSettings})
 	}
 }
 
@@ -1235,7 +1239,11 @@ func (m *Model) drawHelpWide(c *canvas.Canvas, base rect) {
 }
 
 func (m *Model) drawHelpNarrow(c *canvas.Canvas, base rect) {
-	r := m.modalRect(base, helpNarrowW, helpNarrowH)
+	height := helpNarrowH
+	if platformMiniTimer {
+		height++
+	}
+	r := m.modalRect(base, helpNarrowW, height)
 	m.drawOverlay(c, r, copy.T(copy.HelpTitle))
 	x := r.x + 2
 	limit := r.w - 4
@@ -1248,6 +1256,10 @@ func (m *Model) drawHelpNarrow(c *canvas.Canvas, base rect) {
 			m.drawHelpHint(c, x, y, limit, text)
 		}
 		y++
+		if platformMiniTimer && line.text == copy.HelpNarrowReadable {
+			m.drawHelpHint(c, x, y, limit, copy.T(copy.HelpNarrowMiniTimer))
+			y++
+		}
 	}
 	m.drawHelpClose(c, r, r.y+r.h-3)
 }

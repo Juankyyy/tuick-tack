@@ -43,9 +43,8 @@ type Daemon struct {
 	cfg       config.Config
 	autostart bool
 
-	// miniMu serializes the presentation toggle so a tray click and the
-	// widget's "Hide mini timer" menu cannot lose one update.
-	miniMu sync.Mutex
+	// configMu serializes read-modify-save across IPC, the tray and the widget.
+	configMu sync.Mutex
 
 	checker      *update.Checker
 	downloader   *update.Downloader
@@ -308,26 +307,54 @@ func (d *Daemon) MiniTimerEnabled() bool {
 
 // ToggleMiniTimer implements tray.Actions.
 func (d *Daemon) ToggleMiniTimer() {
-	d.miniMu.Lock()
-	defer d.miniMu.Unlock()
-	d.setMiniTimerLocked(!d.MiniTimerEnabled())
+	d.toggleMiniTimer(nil, "")
+}
+
+func (d *Daemon) toggleMiniTimer(c *ipc.Session, name string) {
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
+	cfg := d.Config()
+	switch name {
+	case "":
+		cfg.MiniTimer = !cfg.MiniTimer
+	case protocol.MiniTimerDisplayOption:
+		cfg.MiniTimerPrimaryOnly = !cfg.MiniTimerPrimaryOnly
+	case protocol.MiniTimerFullscreenOption:
+		cfg.MiniTimerFullscreen = !cfg.MiniTimerFullscreen
+	default:
+		return
+	}
+	d.commitConfig(c, cfg)
 }
 
 // SetMiniTimer persists the taskbar widget toggle. It is presentation-only, so
 // it changes config without touching the timer or the IPC protocol version.
 func (d *Daemon) SetMiniTimer(enabled bool) {
-	d.miniMu.Lock()
-	defer d.miniMu.Unlock()
-	d.setMiniTimerLocked(enabled)
+	d.setMiniTimer(nil, protocol.MiniTimerPatch{Enabled: &enabled})
 }
 
-func (d *Daemon) setMiniTimerLocked(enabled bool) {
+func (d *Daemon) setMiniTimer(c *ipc.Session, patch protocol.MiniTimerPatch) {
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
 	cfg := d.Config()
-	if cfg.MiniTimer == enabled {
+	settings := cfg.MiniTimerSettings()
+	if patch.Enabled != nil {
+		settings.Enabled = *patch.Enabled
+	}
+	if patch.PrimaryOnly != nil {
+		settings.PrimaryOnly = *patch.PrimaryOnly
+	}
+	if patch.AllowFullscreen != nil {
+		settings.AllowFullscreen = *patch.AllowFullscreen
+	}
+	if patch.Theme != nil {
+		settings.Theme = *patch.Theme
+	}
+	if cfg.MiniTimerSettings() == settings {
 		return
 	}
-	cfg.MiniTimer = enabled
-	d.commitConfig(nil, cfg)
+	cfg.SetMiniTimerSettings(settings)
+	d.commitConfig(c, cfg)
 }
 
 // UpdateAvailable implements tray.Actions.
@@ -617,7 +644,13 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 			d.setReadableText(c, *msg.Enabled)
 		}
 	case protocol.TypeToggleMiniTimer:
-		d.ToggleMiniTimer()
+		if msg.Name == "" || minitimer.Supported() {
+			d.toggleMiniTimer(c, msg.Name)
+		}
+	case protocol.TypeSetMiniTimer:
+		if msg.MiniTimer != nil && minitimer.Supported() {
+			d.setMiniTimer(c, *msg.MiniTimer)
+		}
 	case protocol.TypeSetSound:
 		if msg.Enabled != nil {
 			if err := d.changeSound(*msg.Enabled); err != nil {
@@ -723,6 +756,8 @@ func (d *Daemon) stopSound() {
 }
 
 func (d *Daemon) addPreset(c *ipc.Session, label string, seconds int) {
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
 	cfg := d.Config()
 	if len(cfg.Presets) >= config.MaxPresets {
 		c.Send(protocol.NewError(protocol.CodePresetLimit, "maximum of 16 presets reached"))
@@ -733,6 +768,8 @@ func (d *Daemon) addPreset(c *ipc.Session, label string, seconds int) {
 }
 
 func (d *Daemon) updatePreset(c *ipc.Session, id, label string, seconds int) {
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
 	cfg := d.Config()
 	for i := range cfg.Presets {
 		if cfg.Presets[i].ID == id {
@@ -746,6 +783,8 @@ func (d *Daemon) updatePreset(c *ipc.Session, id, label string, seconds int) {
 }
 
 func (d *Daemon) deletePreset(c *ipc.Session, id string) {
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
 	cfg := d.Config()
 	for i := range cfg.Presets {
 		if cfg.Presets[i].ID == id {
@@ -758,6 +797,8 @@ func (d *Daemon) deletePreset(c *ipc.Session, id string) {
 }
 
 func (d *Daemon) restorePresets(c *ipc.Session) {
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
 	cfg := d.Config()
 	cfg.Presets = config.Default().Presets
 	d.commitConfig(c, cfg)
@@ -770,6 +811,8 @@ func (d *Daemon) setTheme(c *ipc.Session, name string) {
 		}
 		return
 	}
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
 	cfg := d.Config()
 	if cfg.Theme == name {
 		return
@@ -788,6 +831,8 @@ func (d *Daemon) setBackground(c *ipc.Session, name string) {
 		}
 		return
 	}
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
 	cfg := d.Config()
 	if cfg.Background == name {
 		return
@@ -799,6 +844,8 @@ func (d *Daemon) setBackground(c *ipc.Session, name string) {
 // setReadableText stores the black readable-text bands used by the transparent
 // "none" background and lets every connected TUI repaint.
 func (d *Daemon) setReadableText(c *ipc.Session, enabled bool) {
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
 	cfg := d.Config()
 	if cfg.ReadableText == enabled {
 		return
@@ -814,6 +861,8 @@ func (d *Daemon) setSoundName(c *ipc.Session, name string) {
 		}
 		return
 	}
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
 	cfg := d.Config()
 	if cfg.SoundName == name {
 		return
@@ -841,6 +890,8 @@ func (d *Daemon) setVolume(c *ipc.Session, volume int) {
 		}
 		return
 	}
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
 	cfg := d.Config()
 	if cfg.Volume == volume {
 		return
@@ -874,6 +925,8 @@ func (d *Daemon) setWindowSize(width, height int, pos *config.WindowPosition) {
 	if pos != nil && !config.ValidWindowPosition(*pos) {
 		return
 	}
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
 	cfg := d.Config()
 	sameSize := cfg.WindowWidth == width && cfg.WindowHeight == height
 	samePos := pos == nil || (cfg.WindowPosition != nil &&
@@ -912,6 +965,7 @@ func (d *Daemon) previewSound() {
 	}
 }
 
+// commitConfig saves and publishes a configuration while configMu is held.
 func (d *Daemon) commitConfig(c *ipc.Session, cfg config.Config) bool {
 	if err := d.store.Save(cfg); err != nil {
 		d.logger.Printf("save config: %v", err)
@@ -929,6 +983,8 @@ func (d *Daemon) commitConfig(c *ipc.Session, cfg config.Config) bool {
 }
 
 func (d *Daemon) changeSound(enabled bool) error {
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
 	cfg := d.Config()
 	if cfg.Sound == enabled {
 		return nil

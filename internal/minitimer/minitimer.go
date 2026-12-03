@@ -172,11 +172,20 @@ type Actions interface {
 // Environment is the non-engine part of the visibility decision. It is split
 // from the Win32 probes so the matrix is pure and testable.
 type Environment struct {
-	TaskbarVisible    bool
-	TaskbarHorizontal bool
-	Fullscreen        bool
-	TUIFocused        bool
-	ShellOverlay      bool
+	TaskbarVisible     bool
+	TaskbarHorizontal  bool
+	Fullscreen         bool
+	TUIFocused         bool
+	ShellOverlay       bool
+	DesktopUnavailable bool
+}
+
+// ThemeName resolves the widget theme without changing the TUI palette.
+func ThemeName(cfg config.Config) string {
+	if cfg.MiniTimerTheme != "" {
+		return cfg.MiniTimerTheme
+	}
+	return cfg.Theme
 }
 
 // Layout is the pixel geometry for one DPI and time width.
@@ -416,7 +425,7 @@ func ShouldShow(enabled bool, st engine.State, env Environment) bool {
 	if !env.TaskbarVisible || !env.TaskbarHorizontal {
 		return false
 	}
-	if env.Fullscreen || env.TUIFocused || env.ShellOverlay {
+	if env.Fullscreen || env.TUIFocused || env.ShellOverlay || env.DesktopUnavailable {
 		return false
 	}
 	return true

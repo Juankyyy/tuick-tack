@@ -280,27 +280,28 @@ const (
 	HelpSectionDisplay  = Key("help.section.display")
 	HelpSectionApp      = Key("help.section.app")
 
-	HelpStart        = Key("help.start")
-	HelpPause        = Key("help.pause")
-	HelpCancel       = Key("help.cancel")
-	HelpAdjust       = Key("help.adjust")
-	HelpRepeat       = Key("help.repeat")
-	HelpFormats      = Key("help.formats")
-	HelpPickPreset   = Key("help.pick.preset")
-	HelpPresets      = Key("help.presets")
-	HelpSound        = Key("help.sound")
-	HelpMute         = Key("help.mute")
-	HelpStats        = Key("help.stats")
-	HelpUpdate       = Key("help.update")
-	HelpTheme        = Key("help.theme")
-	HelpBackground   = Key("help.background")
-	HelpReadable     = Key("help.readable")
-	HelpReadableNote = Key("help.readable.note")
-	HelpMiniTimer    = Key("help.minitimer")
-	HelpQuit         = Key("help.quit")
-	HelpQuitAll      = Key("help.quitall")
-	HelpTrayNote     = Key("help.tray.note")
-	HelpClose        = Key("help.close")
+	HelpStart             = Key("help.start")
+	HelpPause             = Key("help.pause")
+	HelpCancel            = Key("help.cancel")
+	HelpAdjust            = Key("help.adjust")
+	HelpRepeat            = Key("help.repeat")
+	HelpFormats           = Key("help.formats")
+	HelpPickPreset        = Key("help.pick.preset")
+	HelpPresets           = Key("help.presets")
+	HelpSound             = Key("help.sound")
+	HelpMute              = Key("help.mute")
+	HelpStats             = Key("help.stats")
+	HelpUpdate            = Key("help.update")
+	HelpTheme             = Key("help.theme")
+	HelpBackground        = Key("help.background")
+	HelpReadable          = Key("help.readable")
+	HelpReadableNote      = Key("help.readable.note")
+	HelpMiniTimer         = Key("help.minitimer")
+	HelpMiniTimerSettings = Key("help.minitimer.settings")
+	HelpQuit              = Key("help.quit")
+	HelpQuitAll           = Key("help.quitall")
+	HelpTrayNote          = Key("help.tray.note")
+	HelpClose             = Key("help.close")
 
 	// The compact help used below the wide two-column layout.
 	HelpNarrowStartPause   = Key("help.narrow.startpause")
@@ -310,6 +311,7 @@ const (
 	HelpNarrowPanelsMore   = Key("help.narrow.panels.more")
 	HelpNarrowDisplay      = Key("help.narrow.display")
 	HelpNarrowReadable     = Key("help.narrow.readable")
+	HelpNarrowMiniTimer    = Key("help.narrow.minitimer")
 	HelpNarrowQuit         = Key("help.narrow.quit")
 	HelpNarrowQuitAll      = Key("help.narrow.quitall")
 
@@ -414,6 +416,19 @@ const (
 	TrayMiniTimer            = Key("tray.minitimer")
 	TrayMiniTimerTooltip     = Key("tray.minitimer.tooltip")
 	MiniTimerHide            = Key("minitimer.hide")
+	MiniTimerTitle           = Key("minitimer.title")
+	MiniTimerEnabled         = Key("minitimer.enabled")
+	MiniTimerDisplay         = Key("minitimer.display")
+	MiniTimerFullscreen      = Key("minitimer.fullscreen")
+	MiniTimerTheme           = Key("minitimer.theme")
+	MiniTimerOn              = Key("minitimer.on")
+	MiniTimerOff             = Key("minitimer.off")
+	MiniTimerAutomatic       = Key("minitimer.automatic")
+	MiniTimerPrimaryOnly     = Key("minitimer.primaryonly")
+	MiniTimerFollowTUI       = Key("minitimer.followtui")
+	MiniTimerHint            = Key("minitimer.hint")
+	MiniTimerThemeHint       = Key("minitimer.theme.hint")
+	MiniTimerUnsupported     = Key("minitimer.unsupported")
 	TrayUpdateAvailable      = Key("tray.update.available")
 	TrayUpdateTooltip        = Key("tray.update.tooltip")
 	TrayUpdateCheck          = Key("tray.update.check")
@@ -689,27 +704,28 @@ var texts = map[Key]string{
 	HelpSectionDisplay:  "DISPLAY",
 	HelpSectionApp:      "APP",
 
-	HelpStart:        "[Enter] start the duration",
-	HelpPause:        "[Space] pause or resume",
-	HelpCancel:       "[Esc] cancel (asks first)",
-	HelpAdjust:       "[+/-] adjust one minute",
-	HelpRepeat:       "[r] repeat when it finishes",
-	HelpFormats:      "25 · 12:30 · 90s · 1h30m",
-	HelpPickPreset:   "[←/→] pick a preset",
-	HelpPresets:      "[p] presets",
-	HelpSound:        "[v] sound",
-	HelpMute:         "[m] mute or unmute",
-	HelpStats:        "[s] statistics",
-	HelpUpdate:       "[u] check for updates",
-	HelpTheme:        "[t] themes",
-	HelpBackground:   "[b] background",
-	HelpReadable:     "[n] readable bands",
-	HelpReadableNote: "only with None background",
-	HelpMiniTimer:    "[M] mini timer",
-	HelpQuit:         "[q] close the TUI",
-	HelpQuitAll:      "[Shift+Q] close the TUI and daemon",
-	HelpTrayNote:     "the tray keeps running",
-	HelpClose:        "[Esc] or [Enter] closes this help",
+	HelpStart:             "[Enter] start the duration",
+	HelpPause:             "[Space] pause or resume",
+	HelpCancel:            "[Esc] cancel (asks first)",
+	HelpAdjust:            "[+/-] adjust one minute",
+	HelpRepeat:            "[r] repeat when it finishes",
+	HelpFormats:           "25 · 12:30 · 90s · 1h30m",
+	HelpPickPreset:        "[←/→] pick a preset",
+	HelpPresets:           "[p] presets",
+	HelpSound:             "[v] sound",
+	HelpMute:              "[m] mute or unmute",
+	HelpStats:             "[s] statistics",
+	HelpUpdate:            "[u] check for updates",
+	HelpTheme:             "[t] themes",
+	HelpBackground:        "[b] background",
+	HelpReadable:          "[n] readable bands",
+	HelpReadableNote:      "only with None background",
+	HelpMiniTimer:         "[M] mini timer",
+	HelpMiniTimerSettings: "[w] mini timer settings",
+	HelpQuit:              "[q] close the TUI",
+	HelpQuitAll:           "[Shift+Q] close the TUI and daemon",
+	HelpTrayNote:          "the tray keeps running",
+	HelpClose:             "[Esc] or [Enter] closes this help",
 
 	HelpNarrowStartPause:   "[Enter] start · [Space] pause",
 	HelpNarrowCancelAdjust: "[Esc] cancel · [+/-] 1 min",
@@ -718,6 +734,7 @@ var texts = map[Key]string{
 	HelpNarrowPanelsMore:   "[s] stats · [u] update · [m] mute",
 	HelpNarrowDisplay:      "[t] themes · [b] background",
 	HelpNarrowReadable:     "[n] readable bands · [M] mini timer",
+	HelpNarrowMiniTimer:    "[w] mini timer settings",
 	HelpNarrowQuit:         "[q] quit · [Esc] close help",
 	HelpNarrowQuitAll:      "[Shift+Q] quit everything",
 
@@ -824,6 +841,19 @@ var texts = map[Key]string{
 	TrayMiniTimer:            "Mini timer",
 	TrayMiniTimerTooltip:     "Show the remaining time on the taskbar",
 	MiniTimerHide:            "Hide mini timer",
+	MiniTimerTitle:           "Mini timer",
+	MiniTimerEnabled:         "Enabled",
+	MiniTimerDisplay:         "Display",
+	MiniTimerFullscreen:      "Show over fullscreen",
+	MiniTimerTheme:           "Theme",
+	MiniTimerOn:              "On",
+	MiniTimerOff:             "Off",
+	MiniTimerAutomatic:       "Automatic",
+	MiniTimerPrimaryOnly:     "Primary only",
+	MiniTimerFollowTUI:       "Follow TUI",
+	MiniTimerHint:            "[↑/↓] select  [Enter] change",
+	MiniTimerThemeHint:       "[←/→] preview  [Enter] apply",
+	MiniTimerUnsupported:     "Mini timer settings require a newer daemon",
 	TrayUpdateAvailable:      "Update available: %s",
 	TrayUpdateTooltip:        "Open the release page",
 	TrayUpdateCheck:          "Check for updates",

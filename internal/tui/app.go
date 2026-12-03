@@ -38,6 +38,7 @@ const (
 	modalPresetForm
 	modalSound
 	modalTheme
+	modalMiniTimer
 	modalUpdate
 	modalStats
 )
@@ -101,6 +102,7 @@ const (
 	hitSoundPreview
 	hitSoundMute
 	hitSoundClose
+	hitMiniTimerRow
 	hitThemeRow
 	hitThemeApply
 	hitThemeClose
@@ -191,7 +193,8 @@ type Model struct {
 	backgroundSupported bool
 	// readableSupported is true when the daemon's config carries readable_text,
 	// so set_readable_text is safe to send.
-	readableSupported bool
+	readableSupported  bool
+	miniTimerSupported bool
 
 	width, height int
 	hits          []hitbox
@@ -237,13 +240,16 @@ type Model struct {
 	inputErr string
 	selected int
 
-	modal        modalKind
-	presetCursor int
-	presetScroll int
-	presetFocus  int
-	soundCursor  int
-	form         formState
-	deleteTarget config.Preset
+	modal            modalKind
+	presetCursor     int
+	presetScroll     int
+	presetFocus      int
+	soundCursor      int
+	miniTimerRow     int
+	miniTimerTheme   int
+	miniTimerPreview bool
+	form             formState
+	deleteTarget     config.Preset
 
 	// Theme picker state. themeOriginal is the persisted theme the picker
 	// restores on cancel; m.pal previews themeCursor without writing config.
@@ -682,7 +688,16 @@ func (m *Model) applyConfig(cfg protocol.ConfigMessage) {
 	}
 	m.backgroundSupported = supported
 	m.readableSupported = readableSupported
+	m.miniTimerSupported = platformMiniTimer && cfg.MiniTimer != nil
+	if m.miniTimerSupported {
+		c.SetMiniTimerSettings(*cfg.MiniTimer)
+	} else if m.modal == modalMiniTimer {
+		m.closeModal()
+	}
 	m.cfg = c
+	if !m.miniTimerPreview {
+		m.miniTimerTheme = miniTimerThemeIndex(c.MiniTimerTheme)
+	}
 	if m.modal == modalTheme {
 		// Keep the live preview when an unrelated config broadcast arrives.
 		// Applying or cancelling the picker reconciles it with m.cfg.Theme.
@@ -739,6 +754,9 @@ func (m *Model) applyState(st protocol.StateMessage) {
 		m.confetti = nil
 		m.finishAutoArmed = false
 	} else if m.modal != modalNone && m.modal != modalUpdate {
+		if m.modal == modalMiniTimer {
+			m.resetMiniTimerPreview()
+		}
 		m.modal = modalNone
 		m.form.err = ""
 	}
@@ -1389,7 +1407,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		switch text {
-		case "p", "v", "s", "b", "?":
+		case "p", "v", "w", "s", "b", "?":
 			return nil
 		}
 	} else {
@@ -1399,6 +1417,10 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		if text == "q" {
 			m.Close()
 			return tea.Quit
+		}
+		if text == "w" && platformMiniTimer {
+			m.openMiniTimer()
+			return nil
 		}
 	}
 
@@ -1575,6 +1597,8 @@ func (m *Model) handleModalKey(key tea.Key) tea.Cmd {
 		return m.handleSoundKey(key)
 	case modalTheme:
 		return m.handleThemeKey(key)
+	case modalMiniTimer:
+		return m.handleMiniTimerKey(key)
 	case modalUpdate:
 		return m.handleUpdateKey(key)
 	case modalStats:
@@ -1920,6 +1944,12 @@ func (m *Model) performHit(hit hitbox) tea.Cmd {
 		return m.toggleSound()
 	case hitSoundClose:
 		return m.closeSound()
+	case hitMiniTimerRow:
+		m.resetMiniTimerPreview()
+		m.miniTimerRow = hit.index
+		if hit.index != miniTimerThemeRow {
+			return m.changeMiniTimerRow()
+		}
 	case hitThemeRow:
 		if hit.index >= 0 && hit.index < len(config.Themes) {
 			m.themeCursor = hit.index
@@ -2224,6 +2254,9 @@ func (m *Model) confirmDelete() tea.Cmd {
 
 func (m *Model) closeModal() {
 	switch m.modal {
+	case modalMiniTimer:
+		m.resetMiniTimerPreview()
+		m.modal = modalNone
 	case modalHelp, modalConfirmStop:
 		m.modal = modalNone
 	case modalConfirmDelete, modalPresetForm:

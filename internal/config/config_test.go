@@ -237,12 +237,12 @@ func TestLoadMigratesV1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `"version": 8`) ||
+	if !strings.Contains(string(data), `"version": 9`) ||
 		!strings.Contains(string(data), `"background": "aurora"`) ||
 		!strings.Contains(string(data), `"readable_text": true`) ||
 		!strings.Contains(string(data), `"mini_timer": true`) ||
 		!strings.Contains(string(data), `"sound_name": "digital"`) {
-		t.Fatalf("migrated file not written as v7: %s", data)
+		t.Fatalf("migrated file not written as v9: %s", data)
 	}
 }
 
@@ -409,6 +409,9 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	c.Background = BackgroundStars
 	c.ReadableText = false
 	c.MiniTimer = false
+	c.MiniTimerPrimaryOnly = true
+	c.MiniTimerFullscreen = true
+	c.MiniTimerTheme = ThemeNord
 	c.Sound = false
 	c.SoundName = SoundMarimba
 	c.Volume = 35
@@ -427,7 +430,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	if got.Theme != ThemeRistretto || got.Sound || len(got.Presets) != 4 ||
-		got.Background != BackgroundStars || got.ReadableText || got.MiniTimer ||
+		got.Background != BackgroundStars || got.ReadableText || got.MiniTimerSettings() != c.MiniTimerSettings() ||
 		got.SoundName != SoundMarimba || got.Volume != 35 ||
 		got.WindowWidth != 140 || got.WindowHeight != 45 ||
 		got.WindowPosition == nil || got.WindowPosition.X != -120 ||
@@ -442,6 +445,16 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		if strings.HasSuffix(e.Name(), ".tmp") {
 			t.Fatalf("temporary file left behind: %s", e.Name())
 		}
+	}
+}
+
+func TestMigrateV8PreservesMiniTimerOff(t *testing.T) {
+	c := Default()
+	c.Version = 8
+	c.MiniTimer = false
+	got, changed := Migrate(c)
+	if !changed || got.Version != Version || got.MiniTimerSettings() != (MiniTimerSettings{}) {
+		t.Fatalf("v8 migration did not keep disabled with default options: %+v", got)
 	}
 }
 

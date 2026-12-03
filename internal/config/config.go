@@ -18,7 +18,7 @@ import (
 
 const (
 	// Version is the schema version understood by this build.
-	Version = 8
+	Version = 9
 	// MaxPresets is the maximum number of stored presets.
 	MaxPresets = 16
 	// MinSeconds and MaxSeconds bound a preset or countdown.
@@ -145,20 +145,50 @@ type Preset struct {
 	Seconds int    `json:"seconds"`
 }
 
+// MiniTimerSettings holds the Windows overlay preferences. An empty Theme
+// follows the TUI theme; PrimaryOnly disables automatic monitor selection.
+type MiniTimerSettings struct {
+	Enabled         bool   `json:"enabled"`
+	PrimaryOnly     bool   `json:"primary_only"`
+	AllowFullscreen bool   `json:"allow_fullscreen"`
+	Theme           string `json:"theme"`
+}
+
 // Config is the on-disk configuration.
 type Config struct {
-	Version        int             `json:"version"`
-	Theme          string          `json:"theme"`
-	Background     string          `json:"background"`
-	ReadableText   bool            `json:"readable_text"`
-	MiniTimer      bool            `json:"mini_timer"`
-	Sound          bool            `json:"sound"`
-	SoundName      string          `json:"sound_name"`
-	Volume         int             `json:"volume"`
-	WindowWidth    int             `json:"window_width,omitempty"`
-	WindowHeight   int             `json:"window_height,omitempty"`
-	WindowPosition *WindowPosition `json:"window_position,omitempty"`
-	Presets        []Preset        `json:"presets"`
+	Version              int             `json:"version"`
+	Theme                string          `json:"theme"`
+	Background           string          `json:"background"`
+	ReadableText         bool            `json:"readable_text"`
+	MiniTimer            bool            `json:"mini_timer"`
+	MiniTimerPrimaryOnly bool            `json:"mini_timer_primary_only,omitempty"`
+	MiniTimerFullscreen  bool            `json:"mini_timer_fullscreen,omitempty"`
+	MiniTimerTheme       string          `json:"mini_timer_theme,omitempty"`
+	Sound                bool            `json:"sound"`
+	SoundName            string          `json:"sound_name"`
+	Volume               int             `json:"volume"`
+	WindowWidth          int             `json:"window_width,omitempty"`
+	WindowHeight         int             `json:"window_height,omitempty"`
+	WindowPosition       *WindowPosition `json:"window_position,omitempty"`
+	Presets              []Preset        `json:"presets"`
+}
+
+// MiniTimerSettings returns the active Windows overlay preferences.
+func (c Config) MiniTimerSettings() MiniTimerSettings {
+	return MiniTimerSettings{
+		Enabled:         c.MiniTimer,
+		PrimaryOnly:     c.MiniTimerPrimaryOnly,
+		AllowFullscreen: c.MiniTimerFullscreen,
+		Theme:           c.MiniTimerTheme,
+	}
+}
+
+// SetMiniTimerSettings stores the overlay preferences in the config.
+func (c *Config) SetMiniTimerSettings(s MiniTimerSettings) {
+	c.MiniTimer = s.Enabled
+	c.MiniTimerPrimaryOnly = s.PrimaryOnly
+	c.MiniTimerFullscreen = s.AllowFullscreen
+	c.MiniTimerTheme = s.Theme
 }
 
 // Default returns a fresh default configuration.
@@ -284,8 +314,9 @@ func ValidPresetID(id string) bool {
 // readable-text bands used by the transparent "none" background; they start
 // enabled. Version 7 adds the taskbar mini timer; it starts enabled. Version 8
 // replaces the original Midnight, Ember and Mono palettes with the theme
-// library, so the three old identifiers map to their closest replacements. It
-// returns the migrated config and whether anything changed.
+// library, so the three old identifiers map to their closest replacements.
+// Version 9 adds overlay options. Their zero values are automatic display,
+// fullscreen off and the TUI theme; the existing mini_timer switch is retained.
 func Migrate(c Config) (Config, bool) {
 	if c.Version >= Version {
 		return c, false
@@ -313,6 +344,9 @@ func Migrate(c Config) (Config, bool) {
 			c.Theme = ThemeVantablack
 		}
 	}
+	if c.Version < 9 {
+		c.SetMiniTimerSettings(MiniTimerSettings{Enabled: c.MiniTimer})
+	}
 	c.Version = Version
 	return c, true
 }
@@ -324,6 +358,9 @@ func Validate(c Config) error {
 	}
 	if !ValidTheme(c.Theme) {
 		return fmt.Errorf("unknown theme %q", c.Theme)
+	}
+	if c.MiniTimerTheme != "" && !ValidTheme(c.MiniTimerTheme) {
+		return fmt.Errorf("unknown mini timer theme %q", c.MiniTimerTheme)
 	}
 	if !ValidBackground(c.Background) {
 		return fmt.Errorf("unknown background %q", c.Background)

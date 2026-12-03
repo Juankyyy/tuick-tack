@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"runtime"
 	"strings"
 
 	"tuick-tack/internal/buildinfo"
@@ -45,12 +46,14 @@ const (
 	// transparent "none" background. It is additive: the config payload's
 	// readable_text pointer tells the TUI whether the daemon knows the command.
 	TypeSetReadableText = "set_readable_text"
-	// TypeToggleMiniTimer flips the Windows taskbar overlay. It takes no fields
-	// and is additive: an older daemon answers invalid_command.
+	// TypeToggleMiniTimer flips the Windows taskbar overlay or the named option.
+	// With no name it flips Enabled, as in older clients.
 	TypeToggleMiniTimer = "toggle_mini_timer"
-	TypeSetSound        = "set_sound"
-	TypeGetState        = "get_state"
-	TypeQuitDaemon      = "quit_daemon"
+	// TypeSetMiniTimer updates the supplied Windows overlay preferences.
+	TypeSetMiniTimer = "set_mini_timer"
+	TypeSetSound     = "set_sound"
+	TypeGetState     = "get_state"
+	TypeQuitDaemon   = "quit_daemon"
 
 	TypeSetSoundName = "set_sound_name"
 	TypeSetVolume    = "set_volume"
@@ -92,6 +95,11 @@ const (
 	TypeStats = "stats"
 )
 
+const (
+	MiniTimerDisplayOption    = "primary_only"
+	MiniTimerFullscreenOption = "allow_fullscreen"
+)
+
 // Reasons carried by TypeDaemonClosing.
 const (
 	CloseReasonQuit   = "quit"
@@ -130,6 +138,7 @@ type ClientMessage struct {
 	SoundName    string                 `json:"sound_name,omitempty"`
 	Volume       *int                   `json:"volume,omitempty"`
 	Enabled      *bool                  `json:"enabled,omitempty"`
+	MiniTimer    *MiniTimerPatch        `json:"mini_timer,omitempty"`
 	Width        int                    `json:"width,omitempty"`
 	Height       int                    `json:"height,omitempty"`
 	Position     *config.WindowPosition `json:"position,omitempty"`
@@ -139,13 +148,22 @@ type ClientMessage struct {
 // ConfigPayload is the shared preset, theme, background, sound and volume
 // shape.
 type ConfigPayload struct {
-	Presets      []config.Preset `json:"presets"`
-	Theme        string          `json:"theme"`
-	Background   string          `json:"background"`
-	ReadableText *bool           `json:"readable_text,omitempty"`
-	Sound        bool            `json:"sound"`
-	SoundName    string          `json:"sound_name"`
-	Volume       int             `json:"volume"`
+	Presets      []config.Preset           `json:"presets"`
+	Theme        string                    `json:"theme"`
+	Background   string                    `json:"background"`
+	ReadableText *bool                     `json:"readable_text,omitempty"`
+	Sound        bool                      `json:"sound"`
+	SoundName    string                    `json:"sound_name"`
+	Volume       int                       `json:"volume"`
+	MiniTimer    *config.MiniTimerSettings `json:"mini_timer,omitempty"`
+}
+
+// MiniTimerPatch changes only the settings the client edited.
+type MiniTimerPatch struct {
+	Enabled         *bool   `json:"enabled,omitempty"`
+	PrimaryOnly     *bool   `json:"primary_only,omitempty"`
+	AllowFullscreen *bool   `json:"allow_fullscreen,omitempty"`
+	Theme           *string `json:"theme,omitempty"`
 }
 
 // ServerMessage is implemented by every daemon-to-client message.
@@ -445,7 +463,7 @@ func NewState(st engine.State) StateMessage {
 // NewConfigPayload copies the configuration into the wire shape.
 func NewConfigPayload(c config.Config) ConfigPayload {
 	readable := c.ReadableText
-	return ConfigPayload{
+	p := ConfigPayload{
 		Presets:      append([]config.Preset(nil), c.Presets...),
 		Theme:        c.Theme,
 		Background:   c.Background,
@@ -454,6 +472,11 @@ func NewConfigPayload(c config.Config) ConfigPayload {
 		SoundName:    c.SoundName,
 		Volume:       c.Volume,
 	}
+	if runtime.GOOS == "windows" {
+		settings := c.MiniTimerSettings()
+		p.MiniTimer = &settings
+	}
+	return p
 }
 
 // NewConfig builds a config broadcast.
@@ -619,6 +642,20 @@ func (m ClientMessage) Validate() *ErrorMessage {
 		}
 		return nil
 	case TypeToggleMiniTimer:
+		switch m.Name {
+		case "", MiniTimerDisplayOption, MiniTimerFullscreenOption:
+		default:
+			return invalid(CodeInvalidCommand, "unknown mini timer option")
+		}
+		return nil
+	case TypeSetMiniTimer:
+		p := m.MiniTimer
+		if p == nil || (p.Enabled == nil && p.PrimaryOnly == nil && p.AllowFullscreen == nil && p.Theme == nil) {
+			return invalid(CodeInvalidCommand, "set_mini_timer requires at least one setting")
+		}
+		if p.Theme != nil && *p.Theme != "" && !config.ValidTheme(*p.Theme) {
+			return invalid(CodeInvalidTheme, fmt.Sprintf("unknown mini timer theme %q", *p.Theme))
+		}
 		return nil
 	case TypeSetSound:
 		if m.Enabled == nil {

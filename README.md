@@ -91,7 +91,7 @@ validation and QA, and would be announced separately from the Windows releases.
 | **Full control** | Pause, resume, add or subtract a minute, and repeat. |
 | **Always running** | The daemon owns the timer, so closing the TUI never stops a countdown. |
 | **Tray** | Start a preset, pause, stop, change the sound or volume, and open the TUI from the Windows system tray. |
-| **Mini timer** | Keep the remaining time and a progress bar over the left side of the Windows taskbar while a countdown runs; toggle it from the tray. |
+| **Mini timer** | Keep the countdown on a Windows taskbar, with automatic monitor switching and a separate theme if you want one. Press `w` for settings. |
 | **Statistics** | `s` opens a full-screen view with a range summary and recent daily focus, a heatmap of up to a year (53 weeks) with a per-day detail line, time by start hour and weekday, per-preset totals and the latest sessions. |
 | **At zero** | The selected sound at the chosen volume, an alert tray icon that returns to idle after 30 seconds, and full-screen pixel-art confetti. |
 | **Sound pack** | Chime, Marimba, Digital and Deep; 0–100% volume in 5% steps, with preview and mute. |
@@ -167,9 +167,19 @@ you dismiss it, stop it or start another timer.
 Windows can draw a small countdown over the free left area of the taskbar. It shows only the
 remaining time (or `DONE!` when the countdown ends) in the same pixel font as the TUI and a
 progress bar, using the active theme.
-The **Mini timer** checkbox in the tray turns it on or off and is saved in the config; it is
-on by default. Press `M` in the TUI to toggle it without opening the tray, or use **Hide mini
-timer** in the overlay's context menu.
+Press `w` in the TUI to open **Mini timer** settings. These preferences are saved by the daemon:
+
+- **Enabled** starts on. `Shift+M`, the tray checkbox and **Hide mini timer** in the widget's
+  context menu control the same switch.
+- **Display** defaults to **Automatic**. The widget prefers the primary monitor and moves to
+  an available secondary taskbar if the primary slot is blocked. It returns when that slot
+  is available again. It fades out on the old screen before fading in on the new one,
+  following Windows' animation setting. Choose **Primary only** to keep it on the primary monitor.
+- **Show over fullscreen** is off by default. Turning it on lets the widget try to stay on
+  top in borderless fullscreen; Windows may prevent it in exclusive fullscreen. A normal
+  maximized window leaves the widget where it is if the taskbar is still available.
+- **Theme** defaults to **Follow TUI**. Use `←` / `→` on that row to preview a theme and
+  `Enter` to apply it to the widget.
 
 The widget appears while a countdown is running, paused or finished. When it opens or
 closes it fades over about 160 ms while sliding a few pixels vertically, and it respects
@@ -177,14 +187,14 @@ Windows' animation setting (with animation effects off it appears and disappears
 When the countdown finishes, the `DONE!` screen stays for ten seconds and then the widget
 hides itself, matching the TUI celebration's auto-close; starting another timer brings it
 back. As it reaches zero, the widget glows and a one-shot, two-wave confetti burst falls
-from the bar over the word. It hides in idle, when the TUI window has focus, when the
-taskbar is auto-hidden or in fullscreen, and when a Start menu or shell flyout is in front.
+from the bar over the word. It hides in idle, while the TUI has focus, or when no eligible
+taskbar is available. An auto-hidden taskbar is eligible when revealed under the pointer.
 Left click opens or focuses the TUI; right click offers Open, Pause/Resume, Stop and
 **Hide mini timer**. Hovering over the widget turns the pointer into a hand and fades the
 border and panel into the theme accent over about 160 ms, without activating the window. It
-is an independent overlay, not an Explorer integration: it does not support dragging,
-vertical or secondary taskbars, and it may cover a Widgets button that shares that left
-slot. macOS has no overlay; its menu bar already shows the remaining time.
+uses horizontal taskbars, including secondary taskbars when enabled in Windows Settings.
+It cannot be dragged and may cover a Widgets button in the same slot. macOS has no overlay;
+its menu bar already shows the remaining time.
 
 ## Configuration
 
@@ -205,7 +215,7 @@ see `SPEC.md` §8.
 
 ```json
 {
-  "version": 8,
+  "version": 9,
   "theme": "catppuccin",
   "background": "aurora",
   "readable_text": true,
@@ -225,12 +235,13 @@ see `SPEC.md` §8.
 ```
 
 The daemon is the only writer and writes atomically. A corrupt config is backed up as
-`config.bad-<timestamp>.json` and replaced with defaults. Older configs are migrated to version 8:
+`config.bad-<timestamp>.json` and replaced with defaults. Older configs are migrated to version 9:
 version 1 gets Digital at 80%; versions 2 and 3 keep their sound, volume and size; versions 1–4
 start with the original Aurora background; versions 1–5 enable `readable_text`; versions 1–6
 enable the mini timer. The original themes migrate to the library: Midnight becomes Catppuccin,
 Ember becomes Ristretto and Mono becomes Vantablack. The window position stays unset until you
-move the TUI.
+move the TUI. Version 9 preserves the existing `mini_timer` switch and adds optional
+`mini_timer_primary_only`, `mini_timer_fullscreen` and `mini_timer_theme` preferences.
 
 `readable_text` defaults to `true` and controls the black reading bands used by `none`; `n`
 toggles it.
@@ -470,7 +481,7 @@ macOS build is explicitly requested.
 | Update setup fails | The helper logs to `%LOCALAPPDATA%\tuick-tack\logs\update.log` (the Inno log is `setup.log` next to it). The previous copy is reopened when possible. |
 | Update lost a countdown | The TUI warns before restarting when a timer is running or paused; the timer lives in memory and is not restored. |
 | SmartScreen warning | Expected for an unsigned executable and installer. |
-| Mini timer missing | Check **Mini timer** in the tray, that a countdown is running/paused/finished, that the TUI does not have focus and that the taskbar is not auto-hidden or fullscreen. Vertical and secondary taskbars are not supported. |
+| Mini timer missing | Check **Enabled** and **Display** (`w`), that a countdown is running/paused/finished and that the TUI does not have focus. When using **Automatic**, enable taskbars on other displays in Windows Settings so the widget has a fallback. Vertical taskbars are not supported. |
 | Mini timer covers the Widgets button | It occupies a fixed slot on the left. Turn it off in the tray or with **Hide mini timer**; there is no drag or offset setting yet. |
 | Mini timer stays hidden with auto-hide on | Expected unless the cursor is over the taskbar; the widget follows the bar so it never keeps it open. |
 | Timer lost after a crash | The timer lives in memory; restart the daemon and start again. Persistence is out of scope for this release. |

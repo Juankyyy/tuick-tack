@@ -52,6 +52,7 @@ const (
 
 	swpNoSize     = 0x0001
 	swpNoMove     = 0x0002
+	swpNoZOrder   = 0x0004
 	swpNoActivate = 0x0010
 	swpNoOwnerZ   = 0x0200
 
@@ -70,11 +71,12 @@ const (
 	pollInterval   = 500 * time.Millisecond
 	hideAfterClick = 1500 * time.Millisecond
 
-	monitorDefaultToNearest = 2
-	dcBrush                 = 18
-	nullPen                 = 8
-	idcHand                 = 32649
-	tmeLeave                = 0x00000002
+	monitorDefaultToNull = 0
+	monitorInfoPrimary   = 1
+	dcBrush              = 18
+	nullPen              = 8
+	idcHand              = 32649
+	tmeLeave             = 0x00000002
 
 	menuOpenID  = 1
 	menuPauseID = 2
@@ -98,44 +100,51 @@ var (
 	gdi32    = windows.NewLazySystemDLL("gdi32.dll")
 	shell32  = windows.NewLazySystemDLL("shell32.dll")
 	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
+	dwmapi   = windows.NewLazySystemDLL("dwmapi.dll")
+	shcore   = windows.NewLazySystemDLL("shcore.dll")
 
-	procRegisterClassExW           = user32.NewProc("RegisterClassExW")
-	procCreateWindowExW            = user32.NewProc("CreateWindowExW")
-	procDefWindowProcW             = user32.NewProc("DefWindowProcW")
-	procDestroyWindow              = user32.NewProc("DestroyWindow")
-	procShowWindow                 = user32.NewProc("ShowWindow")
-	procSetWindowPos               = user32.NewProc("SetWindowPos")
-	procGetMessageW                = user32.NewProc("GetMessageW")
-	procTranslateMessage           = user32.NewProc("TranslateMessage")
-	procDispatchMessageW           = user32.NewProc("DispatchMessageW")
-	procPostMessageW               = user32.NewProc("PostMessageW")
-	procPostQuitMessage            = user32.NewProc("PostQuitMessage")
-	procSetTimer                   = user32.NewProc("SetTimer")
-	procKillTimer                  = user32.NewProc("KillTimer")
-	procInvalidateRect             = user32.NewProc("InvalidateRect")
-	procBeginPaint                 = user32.NewProc("BeginPaint")
-	procEndPaint                   = user32.NewProc("EndPaint")
-	procGetClientRect              = user32.NewProc("GetClientRect")
-	procGetWindowRect              = user32.NewProc("GetWindowRect")
-	procGetWindowTextW             = user32.NewProc("GetWindowTextW")
-	procFindWindowW                = user32.NewProc("FindWindowW")
-	procIsWindowVisible            = user32.NewProc("IsWindowVisible")
-	procGetCursorPos               = user32.NewProc("GetCursorPos")
-	procLoadCursorW                = user32.NewProc("LoadCursorW")
-	procTrackMouseEvent            = user32.NewProc("TrackMouseEvent")
-	procMonitorFromWindow          = user32.NewProc("MonitorFromWindow")
-	procGetMonitorInfoW            = user32.NewProc("GetMonitorInfoW")
-	procCreatePopupMenu            = user32.NewProc("CreatePopupMenu")
-	procAppendMenuW                = user32.NewProc("AppendMenuW")
-	procDestroyMenu                = user32.NewProc("DestroyMenu")
-	procTrackPopupMenu             = user32.NewProc("TrackPopupMenu")
-	procSetForegroundWindow        = user32.NewProc("SetForegroundWindow")
-	procGetDpiForWindow            = user32.NewProc("GetDpiForWindow")
-	procGetDpiForSystem            = user32.NewProc("GetDpiForSystem")
-	procFillRect                   = user32.NewProc("FillRect")
-	procSetWindowRgn               = user32.NewProc("SetWindowRgn")
-	procSetLayeredWindowAttributes = user32.NewProc("SetLayeredWindowAttributes")
-	procSystemParametersInfoW      = user32.NewProc("SystemParametersInfoW")
+	procRegisterClassExW             = user32.NewProc("RegisterClassExW")
+	procCreateWindowExW              = user32.NewProc("CreateWindowExW")
+	procDefWindowProcW               = user32.NewProc("DefWindowProcW")
+	procDestroyWindow                = user32.NewProc("DestroyWindow")
+	procShowWindow                   = user32.NewProc("ShowWindow")
+	procSetWindowPos                 = user32.NewProc("SetWindowPos")
+	procGetMessageW                  = user32.NewProc("GetMessageW")
+	procTranslateMessage             = user32.NewProc("TranslateMessage")
+	procDispatchMessageW             = user32.NewProc("DispatchMessageW")
+	procPostMessageW                 = user32.NewProc("PostMessageW")
+	procPostQuitMessage              = user32.NewProc("PostQuitMessage")
+	procSetTimer                     = user32.NewProc("SetTimer")
+	procKillTimer                    = user32.NewProc("KillTimer")
+	procInvalidateRect               = user32.NewProc("InvalidateRect")
+	procBeginPaint                   = user32.NewProc("BeginPaint")
+	procEndPaint                     = user32.NewProc("EndPaint")
+	procGetClientRect                = user32.NewProc("GetClientRect")
+	procGetWindowRect                = user32.NewProc("GetWindowRect")
+	procGetWindowTextW               = user32.NewProc("GetWindowTextW")
+	procFindWindowW                  = user32.NewProc("FindWindowW")
+	procFindWindowExW                = user32.NewProc("FindWindowExW")
+	procIsWindowVisible              = user32.NewProc("IsWindowVisible")
+	procIsIconic                     = user32.NewProc("IsIconic")
+	procIsZoomed                     = user32.NewProc("IsZoomed")
+	procGetCursorPos                 = user32.NewProc("GetCursorPos")
+	procLoadCursorW                  = user32.NewProc("LoadCursorW")
+	procTrackMouseEvent              = user32.NewProc("TrackMouseEvent")
+	procMonitorFromWindow            = user32.NewProc("MonitorFromWindow")
+	procGetMonitorInfoW              = user32.NewProc("GetMonitorInfoW")
+	procCreatePopupMenu              = user32.NewProc("CreatePopupMenu")
+	procAppendMenuW                  = user32.NewProc("AppendMenuW")
+	procDestroyMenu                  = user32.NewProc("DestroyMenu")
+	procTrackPopupMenu               = user32.NewProc("TrackPopupMenu")
+	procSetForegroundWindow          = user32.NewProc("SetForegroundWindow")
+	procGetDpiForWindow              = user32.NewProc("GetDpiForWindow")
+	procGetDpiForSystem              = user32.NewProc("GetDpiForSystem")
+	procSetThreadDpiAwarenessContext = user32.NewProc("SetThreadDpiAwarenessContext")
+	procFillRect                     = user32.NewProc("FillRect")
+	procSetWindowRgn                 = user32.NewProc("SetWindowRgn")
+	procSetLayeredWindowAttributes   = user32.NewProc("SetLayeredWindowAttributes")
+	procGetLayeredWindowAttributes   = user32.NewProc("GetLayeredWindowAttributes")
+	procSystemParametersInfoW        = user32.NewProc("SystemParametersInfoW")
 
 	procGetModuleHandleW = kernel32.NewProc("GetModuleHandleW")
 
@@ -154,6 +163,8 @@ var (
 
 	procSHQueryUserNotificationState = shell32.NewProc("SHQueryUserNotificationState")
 	procSHAppBarMessage              = shell32.NewProc("SHAppBarMessage")
+	procDwmGetWindowAttribute        = dwmapi.NewProc("DwmGetWindowAttribute")
+	procGetScaleFactorForMonitor     = shcore.NewProc("GetScaleFactorForMonitor")
 )
 
 // Widget is the taskbar overlay. All window state is owned by the goroutine
@@ -184,7 +195,9 @@ type Widget struct {
 	menuOpen    bool
 	hiddenUntil time.Time
 	finishWin   finishWindow
-	env         Environment
+	desktop     desktopInfo
+	enumWindow  uintptr
+	windows     []desktopWindow
 	tray        trayInfo
 	envAt       time.Time
 
@@ -194,11 +207,6 @@ type Widget struct {
 	memOld windows.Handle
 	memW   int
 	memH   int
-}
-
-type trayInfo struct {
-	rect rect
-	ok   bool
 }
 
 type point struct {
@@ -291,6 +299,7 @@ func (w *Widget) logf(format string, args ...any) {
 func (w *Widget) Run() {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	defer perMonitorDPI()()
 
 	if w.actions == nil {
 		w.finish()
@@ -380,6 +389,7 @@ func (w *Widget) create() error {
 	w.mu.Unlock()
 
 	w.animations = systemAnimations()
+	w.enumWindow = windows.NewCallback(w.collectWindow)
 	if !w.setAlpha(0) {
 		w.logf("mini timer: SetLayeredWindowAttributes failed")
 	}
@@ -452,7 +462,12 @@ func (w *Widget) wndProc(hwnd windows.Handle, message uint32, wParam, lParam uin
 		w.releaseFrame()
 		procPostQuitMessage.Call(0)
 		return 0
-	case wmDisplayChange, wmSettingChange, wmDPIChanged:
+	case wmDPIChanged:
+		// SetWindowPos can send this synchronously during a monitor switch.
+		// The next tick reconciles the layout without re-entering placement.
+		w.haveLayout = false
+		return 0
+	case wmDisplayChange, wmSettingChange:
 		if message == wmSettingChange {
 			w.refreshAnimations()
 		}
@@ -476,29 +491,51 @@ func (w *Widget) tick() {
 	}
 	now := time.Now()
 	if w.envAt.IsZero() || now.Sub(w.envAt) >= pollInterval {
-		w.env, w.tray = w.probe()
+		w.desktop = w.probeDesktop()
 		w.envAt = now
 	}
 
 	st := w.actions.Snapshot()
 	cfg := w.actions.Config()
 	w.finishWin.observe(st, now)
-	show := ShouldShow(cfg.MiniTimer, st, w.env) && now.After(w.hiddenUntil) &&
+	target := w.desktop.selectTray(w.tray.monitor, st, cfg.MiniTimerSettings())
+	show := target.monitor != 0 && now.After(w.hiddenUntil) &&
 		!w.finishWin.closed(now)
-	if !show {
-		if w.visible {
+	switching := target.monitor != w.tray.monitor
+	if w.visible && (!show || switching) {
+		if w.sourceMonitorAvailable() {
 			w.beginHide(now)
 			w.advanceFade(now)
+		} else {
+			w.fade.snap(0)
+			w.setAlpha(0)
+			w.hideWindow()
 		}
+		// Keep the source geometry until the fade completes. The next tick
+		// selects again, so a recovered source can reverse the fade and a
+		// disconnected or newly blocked destination is never queued.
+		if w.visible {
+			w.setPace(w.paceFor(now))
+			return
+		}
+	}
+	if !show {
 		w.setPace(w.paceFor(now))
 		return
 	}
 
+	if switching {
+		// Move the hidden window into the target DPI context before measuring.
+		procSetWindowPos.Call(uintptr(w.hwnd), 0,
+			uintptr(target.rect.Left), uintptr(target.rect.Top), 1, 1,
+			swpNoActivate|swpNoOwnerZ|swpNoZOrder)
+	}
+	w.tray = target
 	cell := w.cellSize()
 	layout := w.layoutFor(cell, st)
 	if !w.visible {
+		w.animations = systemAnimations()
 		w.layout = layout
-		w.haveLayout = true
 		rise := 0
 		if w.animations {
 			rise = riseOffset(0, layout, w.trayHeight())
@@ -506,13 +543,13 @@ func (w *Widget) tick() {
 		w.place(layout, rise)
 	} else if !w.haveLayout || layout != w.layout || w.tray.rect != w.placed {
 		w.layout = layout
-		w.haveLayout = true
 		rise := 0
 		if w.fade.active {
 			rise = riseOffset(w.fade.value, layout, w.trayHeight())
 		}
 		w.place(layout, rise)
 	}
+	w.haveLayout = true
 	w.beginShow(now)
 	if w.fade.active {
 		w.advanceFade(now)
@@ -523,6 +560,14 @@ func (w *Widget) tick() {
 	w.setPace(w.paceFor(now))
 	w.raise()
 	procInvalidateRect.Call(uintptr(w.hwnd), 0, 0)
+}
+
+// sourceMonitorAvailable checks the old placement, even if its taskbar
+// disappeared from the current list or Windows rearranged the displays.
+func (w *Widget) sourceMonitorAvailable() bool {
+	info := monitorInfo{Size: uint32(unsafe.Sizeof(monitorInfo{}))}
+	ok, _, _ := procGetMonitorInfoW.Call(w.tray.monitor, uintptr(unsafe.Pointer(&info)))
+	return ok != 0 && w.tray.widgetRect(w.layout).overlaps(info.Monitor)
 }
 
 // bursting reports whether the finish confetti is still on screen for the
@@ -556,47 +601,17 @@ func (w *Widget) setPace(interval uintptr) {
 
 // trayHeight returns the current taskbar height, or zero when it is unknown.
 func (w *Widget) trayHeight() int {
-	if !w.tray.ok {
-		return 0
-	}
-	return int(w.tray.rect.Bottom - w.tray.rect.Top)
-}
-
-func (w *Widget) probe() (Environment, trayInfo) {
-	env := Environment{}
-	tray, ok := findTaskbar()
-	if !ok {
-		return env, trayInfo{}
-	}
-	var tr rect
-	if !getWindowRect(tray, &tr) {
-		return env, trayInfo{}
-	}
-	info := monitorFromWindow(tray)
-	visible := isWindowVisible(tray) && onMonitor(tr, info)
-	horizontal := (tr.Right - tr.Left) >= (tr.Bottom - tr.Top)
-	autoHide := taskbarAutoHide()
-	if autoHide && visible {
-		var pt point
-		if getCursorPos(&pt) && !pointInRect(pt, tr) {
-			visible = false
-		}
-	}
-	env.TaskbarVisible = visible
-	env.TaskbarHorizontal = horizontal
-	env.Fullscreen = fullscreenActive()
-	env.ShellOverlay = shellOverlayForeground()
-	env.TUIFocused = tuiFocused()
-	return env, trayInfo{
-		rect: tr,
-		ok:   true,
-	}
+	return w.tray.rect.height()
 }
 
 func (w *Widget) cellSize() int {
-	dpi := 0
+	return CellForDPI(windowDPI(windows.HWND(w.hwnd)))
+}
+
+func windowDPI(hwnd windows.HWND) int {
+	var dpi int
 	if err := procGetDpiForWindow.Find(); err == nil {
-		r, _, _ := procGetDpiForWindow.Call(uintptr(w.hwnd))
+		r, _, _ := procGetDpiForWindow.Call(uintptr(hwnd))
 		dpi = int(r)
 	}
 	if dpi == 0 {
@@ -608,7 +623,7 @@ func (w *Widget) cellSize() int {
 	if dpi == 0 {
 		dpi = dpiFallback
 	}
-	return CellForDPI(dpi)
+	return dpi
 }
 
 // layoutFor is the current geometry: the cell size from the window DPI and the
@@ -620,7 +635,7 @@ func (w *Widget) layoutFor(cell int, st engine.State) Layout {
 // place sizes and shapes the window and puts it at the current animation
 // offset. It is only called when the layout or the taskbar changes.
 func (w *Widget) place(layout Layout, dy int) {
-	if !w.tray.ok || w.hwnd == 0 {
+	if w.hwnd == 0 {
 		return
 	}
 	x, y := w.position(layout, dy)
@@ -636,26 +651,20 @@ func (w *Widget) place(layout Layout, dy int) {
 // move slides the already-sized window during the open/close animation. It
 // leaves the region alone so the 60 fps frames stay cheap.
 func (w *Widget) move(layout Layout, dy int) {
-	if !w.tray.ok || w.hwnd == 0 {
+	if w.hwnd == 0 {
 		return
 	}
 	x, y := w.position(layout, dy)
 	procSetWindowPos.Call(
 		uintptr(w.hwnd), ^uintptr(0),
-		uintptr(x), uintptr(y), 0, 0, swpNoSize|swpNoActivate)
+		uintptr(x), uintptr(y), 0, 0, swpNoSize|swpNoActivate|swpNoZOrder)
 }
 
 // position returns the window origin for a layout and a vertical animation
 // offset.
 func (w *Widget) position(layout Layout, dy int) (int, int) {
-	cell := layout.Cell
-	x := int(w.tray.rect.Left) + 8*cell/3
-	trayH := w.trayHeight()
-	y := int(w.tray.rect.Top) + (trayH-layout.Height)/2
-	if y < int(w.tray.rect.Top) {
-		y = int(w.tray.rect.Top)
-	}
-	return x, y + dy
+	r := w.tray.widgetRect(layout)
+	return int(r.Left), int(r.Top) + dy
 }
 
 // shape rounds the window corners with a per-window region. The region clips
@@ -697,7 +706,6 @@ func (w *Widget) beginShow(now time.Time) {
 		return
 	}
 	if !w.visible {
-		w.animations = systemAnimations()
 		alpha := float64(0)
 		if !w.animations {
 			alpha = 1
@@ -747,7 +755,9 @@ func (w *Widget) advanceFade(now time.Time) {
 	}
 	v := w.fade.step(now)
 	w.setAlpha(v)
-	if w.haveLayout && w.tray.ok {
+	// Display changes can invalidate the next layout while the current
+	// placement is still usable for the closing slide.
+	if !w.placed.empty() {
 		w.move(w.layout, riseOffset(v, w.layout, w.trayHeight()))
 	}
 	if !w.fade.active && v <= 0 {
@@ -787,7 +797,7 @@ func (w *Widget) refreshAnimations() {
 		return
 	}
 	w.setAlpha(1)
-	if w.haveLayout && w.tray.ok {
+	if !w.placed.empty() {
 		w.move(w.layout, 0)
 	}
 }
@@ -927,14 +937,13 @@ func appendMenu(menu uintptr, flags uintptr, id uintptr, text string) {
 }
 
 func (w *Widget) paint(hdc windows.Handle) {
-	if !w.haveLayout {
-		w.layout = w.layoutFor(w.cellSize(), w.actions.Snapshot())
-		w.haveLayout = true
-	}
 	l := w.layout
+	if w.placed.empty() {
+		l = w.layoutFor(w.cellSize(), w.actions.Snapshot())
+	}
 	cfg := w.actions.Config()
 	st := w.actions.Snapshot()
-	pal := theme.Get(cfg.Theme)
+	pal := theme.Get(ThemeName(cfg))
 	now := time.Now()
 	age := -time.Second
 	if st.Status == engine.Finished {
@@ -1067,18 +1076,6 @@ func colorRef(c color.RGBA) uintptr {
 	return uintptr(uint32(c.R) | uint32(c.G)<<8 | uint32(c.B)<<16)
 }
 
-func findTaskbar() (windows.Handle, bool) {
-	class, err := windows.UTF16PtrFromString("Shell_TrayWnd")
-	if err != nil {
-		return 0, false
-	}
-	h, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(class)), 0)
-	if h == 0 {
-		return 0, false
-	}
-	return windows.Handle(h), true
-}
-
 func getWindowRect(hwnd windows.Handle, r *rect) bool {
 	ok, _, _ := procGetWindowRect.Call(uintptr(hwnd), uintptr(unsafe.Pointer(r)))
 	return ok != 0
@@ -1087,32 +1084,6 @@ func getWindowRect(hwnd windows.Handle, r *rect) bool {
 func isWindowVisible(hwnd windows.Handle) bool {
 	ok, _, _ := procIsWindowVisible.Call(uintptr(hwnd))
 	return ok != 0
-}
-
-func monitorFromWindow(hwnd windows.Handle) monitorInfo {
-	hmon, _, _ := procMonitorFromWindow.Call(uintptr(hwnd), monitorDefaultToNearest)
-	if hmon == 0 {
-		return monitorInfo{}
-	}
-	mi := monitorInfo{Size: uint32(unsafe.Sizeof(monitorInfo{}))}
-	ok, _, _ := procGetMonitorInfoW.Call(hmon, uintptr(unsafe.Pointer(&mi)))
-	if ok == 0 {
-		return monitorInfo{}
-	}
-	return mi
-}
-
-func onMonitor(r rect, mi monitorInfo) bool {
-	if mi.Size == 0 {
-		return true
-	}
-	m := mi.Monitor
-	// A taskbar pushed completely off its monitor is auto-hidden.
-	if r.Bottom <= m.Top+1 || r.Top >= m.Bottom-1 ||
-		r.Right <= m.Left+1 || r.Left >= m.Right-1 {
-		return false
-	}
-	return true
 }
 
 func taskbarAutoHide() bool {
@@ -1133,33 +1104,21 @@ func systemAnimations() bool {
 	return enabled != 0
 }
 
-func fullscreenActive() bool {
+func notificationState() uint32 {
 	if err := procSHQueryUserNotificationState.Find(); err != nil {
-		return false
+		return 0
 	}
 	var state uint32
 	hr, _, _ := procSHQueryUserNotificationState.Call(uintptr(unsafe.Pointer(&state)))
 	if int32(hr) != 0 {
-		return false
+		return 0
 	}
-	switch state {
-	case 1, 2, 3, 4, 6: // not present, busy, D3D fullscreen, presentation, quiet time
-		return true
-	default:
-		return false
-	}
+	return state
 }
 
-func shellOverlayForeground() bool {
-	hwnd := windows.GetForegroundWindow()
-	if hwnd == 0 {
-		return false
-	}
-	class := windowClass(hwnd)
+func shellOverlay(hwnd windows.HWND, class string) bool {
 	switch class {
-	case "Shell_TrayWnd",
-		"Shell_SecondaryTrayWnd",
-		"StartMenuExperienceHost",
+	case "StartMenuExperienceHost",
 		"XamlExplorerHostIslandWindow",
 		"Windows.Internal.Shell.TabProxyWindow",
 		"NotifyIconOverflowWindow",
@@ -1169,7 +1128,7 @@ func shellOverlayForeground() bool {
 	case "Windows.UI.Core.CoreWindow":
 		// Many UWP apps use this class too (Calculator, Settings, Photos...).
 		// Only the shell windows should hide the widget.
-		return shellProcess(foregroundProcessName())
+		return shellProcess(windowProcessName(hwnd))
 	default:
 		return false
 	}
@@ -1189,16 +1148,12 @@ func shellProcess(name string) bool {
 	}
 }
 
-// tuiFocused checks only the foreground window: title and console class. This
-// is equivalent to termwin.Find for the focused case and avoids EnumWindows,
-// whose per-call callback would exhaust the runtime callback table in a
-// long-running daemon.
-func tuiFocused() bool {
-	hwnd := windows.GetForegroundWindow()
+// tuiFocused identifies the foreground TUI by its title and console class.
+func tuiFocused(hwnd windows.HWND, class string) bool {
 	if hwnd == 0 || windowText(hwnd) != buildinfo.Name {
 		return false
 	}
-	switch windowClass(hwnd) {
+	switch class {
 	case consoleWindowClass, terminalWindowClass:
 		return true
 	default:
@@ -1225,11 +1180,7 @@ func windowClass(hwnd windows.HWND) string {
 	return windows.UTF16ToString(class[:n])
 }
 
-func foregroundProcessName() string {
-	hwnd := windows.GetForegroundWindow()
-	if hwnd == 0 {
-		return ""
-	}
+func windowProcessName(hwnd windows.HWND) string {
 	var pid uint32
 	_, _ = windows.GetWindowThreadProcessId(hwnd, &pid)
 	if pid == 0 {

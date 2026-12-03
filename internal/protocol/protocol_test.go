@@ -330,6 +330,7 @@ func TestDecodeServerUnknown(t *testing.T) {
 func TestValidate(t *testing.T) {
 	enabled := true
 	disabled := false
+	followTUI, badTheme := "", "neon"
 	volume := 35
 	volumeZero := 0
 	volumeLow := -1
@@ -364,6 +365,12 @@ func TestValidate(t *testing.T) {
 		{"readable text", ClientMessage{Type: TypeSetReadableText, Enabled: &disabled}, ""},
 		{"readable text missing", ClientMessage{Type: TypeSetReadableText}, CodeInvalidCommand},
 		{"toggle mini timer", ClientMessage{Type: TypeToggleMiniTimer}, ""},
+		{"toggle mini timer display", ClientMessage{Type: TypeToggleMiniTimer, Name: MiniTimerDisplayOption}, ""},
+		{"toggle mini timer fullscreen", ClientMessage{Type: TypeToggleMiniTimer, Name: MiniTimerFullscreenOption}, ""},
+		{"mini timer off", ClientMessage{Type: TypeSetMiniTimer, MiniTimer: &MiniTimerPatch{Enabled: &disabled}}, ""},
+		{"mini timer follow TUI", ClientMessage{Type: TypeSetMiniTimer, MiniTimer: &MiniTimerPatch{Theme: &followTUI}}, ""},
+		{"mini timer bad theme", ClientMessage{Type: TypeSetMiniTimer, MiniTimer: &MiniTimerPatch{Theme: &badTheme}}, CodeInvalidTheme},
+		{"mini timer empty patch", ClientMessage{Type: TypeSetMiniTimer, MiniTimer: &MiniTimerPatch{}}, CodeInvalidCommand},
 		{"sound on", ClientMessage{Type: TypeSetSound, Enabled: &enabled}, ""},
 		{"sound off", ClientMessage{Type: TypeSetSound, Enabled: &disabled}, ""},
 		{"sound missing", ClientMessage{Type: TypeSetSound}, CodeInvalidCommand},

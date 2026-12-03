@@ -217,6 +217,10 @@ func TestSetMiniTimerPersists(t *testing.T) {
 	if !d.MiniTimerEnabled() {
 		t.Fatal("mini timer should start enabled")
 	}
+	fullscreen, primaryOnly, theme := true, true, config.ThemeNord
+	d.setMiniTimer(nil, protocol.MiniTimerPatch{
+		PrimaryOnly: &primaryOnly, AllowFullscreen: &fullscreen, Theme: &theme,
+	})
 	d.SetMiniTimer(false)
 	if d.MiniTimerEnabled() {
 		t.Fatal("mini timer did not turn off")
@@ -225,8 +229,8 @@ func TestSetMiniTimerPersists(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if loaded.MiniTimer {
-		t.Fatalf("mini timer not persisted: %+v", loaded)
+	if want := (config.MiniTimerSettings{PrimaryOnly: true, AllowFullscreen: true, Theme: theme}); loaded.MiniTimerSettings() != want {
+		t.Fatalf("saved settings = %+v, want %+v", loaded.MiniTimerSettings(), want)
 	}
 
 	// The tray toggle flips the stored value back on.
@@ -242,6 +246,20 @@ func TestSetMiniTimerPersists(t *testing.T) {
 	d.Command(nil, protocol.ClientMessage{Type: protocol.TypeToggleMiniTimer})
 	if d.MiniTimerEnabled() {
 		t.Fatal("toggle_mini_timer did not turn the mini timer off")
+	}
+	follow := ""
+	d.setMiniTimer(nil, protocol.MiniTimerPatch{Theme: &follow})
+	if got := d.Config(); got.MiniTimer || !got.MiniTimerFullscreen ||
+		!got.MiniTimerPrimaryOnly || got.MiniTimerTheme != "" || got.Theme != cfg.Theme {
+		t.Fatalf("switching the widget theme changed other settings: %+v", got)
+	}
+	before := d.Config().MiniTimerSettings()
+	for _, name := range []string{"", protocol.MiniTimerDisplayOption, protocol.MiniTimerFullscreenOption} {
+		d.toggleMiniTimer(nil, name)
+		d.toggleMiniTimer(nil, name)
+	}
+	if after := d.Config().MiniTimerSettings(); after != before {
+		t.Fatalf("repeating a toggle before a client broadcast yielded %+v, want %+v", after, before)
 	}
 }
 
