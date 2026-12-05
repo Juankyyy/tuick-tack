@@ -93,7 +93,7 @@ validation and QA, and would be announced separately from the Windows releases.
 | **Tray** | Start a preset, pause, stop, change the sound or volume, and open the TUI from the Windows system tray. |
 | **Mini timer** | Keep the countdown on a Windows taskbar, with automatic monitor switching and a separate theme if you want one. Press `w` for settings. |
 | **Statistics** | `s` opens a full-screen view with a range summary and recent daily focus, a heatmap of up to a year (53 weeks) with a per-day detail line, time by start hour and weekday, per-preset totals and the latest sessions. |
-| **At zero** | The selected sound at the chosen volume, an alert tray icon that returns to idle after 30 seconds, and full-screen pixel-art confetti. |
+| **At zero** | The selected sound at the chosen volume, an alert tray icon, and full-screen pixel-art confetti. On Windows the timer returns to idle within 30 seconds. |
 | **Sound pack** | Chime, Marimba, Digital and Deep; 0–100% volume in 5% steps, with preview and mute. |
 | **Thirteen themes** | Catppuccin Mocha (default), Tokyo Night, Dracula, Material Palenight, Gruvbox, Nord, Everforest, Kanagawa, Rose Pine, Osaka Jade, Ristretto, Matte Black and Vantablack. Press `t` for the live-preview picker. |
 | **Seven backgrounds** | Aurora (the original), Stars, Fireflies, Rain, Tide, Sunset and none. Press `b` to cycle; the daemon remembers the choice. |
@@ -158,9 +158,9 @@ Quit
 
 The tray owns the timer. Closing the TUI leaves the countdown and the selected sound alive,
 and **Quit** stops everything and closes any open TUI. A daemon restart loses the active
-countdown; persistence is future work. When a countdown reaches zero the tray icon shows the
-alert for 30 seconds and then returns to the idle play icon; the finished state stays until
-you dismiss it, stop it or start another timer.
+countdown; persistence is future work. On Windows, 30 seconds after a countdown reaches zero,
+the daemon returns to idle even if the TUI is closed. The tray shows the play icon and
+reopening the TUI shows the start screen. The TUI can still dismiss the finished screen sooner.
 
 ## Mini timer
 

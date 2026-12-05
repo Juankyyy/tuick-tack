@@ -85,10 +85,7 @@ func updateCheckMenu(state, current string) (label string, enabled bool) {
 	}
 }
 
-// finishedIconHold is how long the alert icon stays in the notification area
-// after a countdown ends. The engine keeps the finished state until it is
-// dismissed, so the tray needs its own deadline to return to the idle play
-// icon and invite the next countdown.
+// finishedIconHold preserves the frozen macOS menu bar's icon-only timeout.
 const finishedIconHold = 30 * time.Second
 
 // finishedIconWindow tracks the alert icon. A new FinishSeq restarts the

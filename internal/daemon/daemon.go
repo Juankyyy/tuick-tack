@@ -6,6 +6,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -53,9 +54,8 @@ type Daemon struct {
 	progress     func(protocol.UpdateProgressMessage)
 	checkMu      sync.Mutex
 
-	// applyMu serializes the final update check with starting a timer. updating
-	// is true from the moment an install starts until the daemon exits or the
-	// download fails.
+	// applyMu serializes timer transitions and their broadcasts with each other
+	// and with the final update check. updating stays true until exit or failure.
 	applyMu  sync.Mutex
 	updating bool
 
@@ -259,18 +259,31 @@ func (d *Daemon) loop() {
 		case <-d.quitCh:
 			return
 		case now := <-ticker.C:
-			st, crossed := d.engine.Tick()
-			if crossed {
-				d.onFinish(st)
-			}
-			if crossed || st.Status == engine.Running {
-				d.server.BroadcastState(st)
-			}
+			d.tickTimer()
 			if now.Sub(lastTray) >= time.Second {
 				lastTray = now
 				d.tray.Refresh()
 			}
 		}
+	}
+}
+
+const finishedHold = 30 * time.Second
+
+func (d *Daemon) tickTimer() {
+	d.applyMu.Lock()
+	defer d.applyMu.Unlock()
+	if runtime.GOOS == "windows" && d.engine.DismissExpired(finishedHold) {
+		d.publish(d.Snapshot(), engine.Finished)
+		return
+	}
+
+	st, crossed := d.engine.Tick()
+	switch {
+	case crossed:
+		d.publish(st, engine.Running)
+	case d.server != nil && st.Status == engine.Running:
+		d.server.BroadcastState(st)
 	}
 }
 
@@ -581,6 +594,8 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 	case protocol.TypeStart:
 		d.startTimer(msg.Seconds, msg.Label, msg.PresetID)
 	case protocol.TypePause:
+		d.applyMu.Lock()
+		defer d.applyMu.Unlock()
 		before := d.Snapshot().Status
 		if d.engine.Pause() {
 			st := d.Snapshot()
@@ -590,6 +605,8 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 			d.publish(st, before)
 		}
 	case protocol.TypeResume:
+		d.applyMu.Lock()
+		defer d.applyMu.Unlock()
 		before := d.Snapshot().Status
 		if d.engine.Resume() {
 			st := d.Snapshot()
@@ -601,13 +618,16 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 	case protocol.TypeStop:
 		d.stopTimer()
 	case protocol.TypeDismiss:
-		d.sound.Stop()
+		d.applyMu.Lock()
+		defer d.applyMu.Unlock()
 		if d.engine.Dismiss() {
+			d.sound.Stop()
 			d.clearRun()
-			d.server.BroadcastState(d.Snapshot())
-			d.tray.Refresh()
+			d.publish(d.Snapshot(), engine.Finished)
 		}
 	case protocol.TypeRestart:
+		d.applyMu.Lock()
+		defer d.applyMu.Unlock()
 		d.sound.Stop()
 		st := d.Snapshot()
 		if st.Status == engine.Running || st.Status == engine.Paused {
@@ -621,6 +641,8 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 			c.Send(protocol.NewError(protocol.CodeInvalidCommand, "nothing to repeat"))
 		}
 	case protocol.TypeAdjust:
+		d.applyMu.Lock()
+		defer d.applyMu.Unlock()
 		before := d.Snapshot().Status
 		delta := time.Duration(msg.DeltaSeconds) * time.Second
 		if d.engine.Adjust(delta) {
@@ -670,6 +692,8 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 	case protocol.TypeStopSound:
 		d.sound.Stop()
 	case protocol.TypeGetState:
+		d.applyMu.Lock()
+		defer d.applyMu.Unlock()
 		c.Send(protocol.NewState(d.Snapshot()))
 	case protocol.TypeGetStats:
 		if d.stats == nil {
@@ -692,8 +716,8 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 
 func (d *Daemon) startTimer(seconds int, label, presetID string) {
 	d.applyMu.Lock()
+	defer d.applyMu.Unlock()
 	if d.updating {
-		d.applyMu.Unlock()
 		return
 	}
 	d.sound.Stop()
@@ -704,13 +728,14 @@ func (d *Daemon) startTimer(seconds int, label, presetID string) {
 	}
 	d.engine.Start(time.Duration(seconds)*time.Second, strings.TrimSpace(label), presetID)
 	d.beginRun(now, time.Duration(seconds)*time.Second, label, presetID)
-	d.applyMu.Unlock()
 	d.publish(d.Snapshot(), prev.Status)
 }
 
 // stopTimer cancels the active countdown and records it as stopped. The tray
 // and the stop command share it.
 func (d *Daemon) stopTimer() {
+	d.applyMu.Lock()
+	defer d.applyMu.Unlock()
 	st := d.Snapshot()
 	d.sound.Stop()
 	d.engine.Stop()
@@ -1027,6 +1052,8 @@ func (d *Daemon) StartCustom() {
 
 // TogglePause implements tray.Actions.
 func (d *Daemon) TogglePause() {
+	d.applyMu.Lock()
+	defer d.applyMu.Unlock()
 	before := d.Snapshot().Status
 	switch before {
 	case engine.Running:

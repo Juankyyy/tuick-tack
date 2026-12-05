@@ -52,12 +52,13 @@ type Engine struct {
 	clock  Clock
 	status Status
 
-	duration  time.Duration
-	remaining time.Duration
-	deadline  time.Time
-	label     string
-	presetID  string
-	finishSeq int64
+	duration   time.Duration
+	remaining  time.Duration
+	deadline   time.Time
+	label      string
+	presetID   string
+	finishSeq  int64
+	finishedAt time.Time
 
 	lastDuration time.Duration
 	lastLabel    string
@@ -86,6 +87,7 @@ func (e *Engine) startLocked(d time.Duration, label, presetID string) {
 	e.duration = d
 	e.remaining = d
 	e.deadline = now.Add(d)
+	e.finishedAt = time.Time{}
 	e.label = label
 	e.presetID = presetID
 	e.lastDuration = d
@@ -103,7 +105,7 @@ func (e *Engine) Pause() bool {
 	now := e.clock.Now()
 	left := e.deadline.Sub(now)
 	if left <= 0 {
-		e.finishLocked()
+		e.finishLocked(now)
 		return true
 	}
 	e.remaining = left
@@ -120,7 +122,7 @@ func (e *Engine) Resume() bool {
 		return false
 	}
 	if e.remaining <= 0 {
-		e.finishLocked()
+		e.finishLocked(e.clock.Now())
 		return true
 	}
 	e.deadline = e.clock.Now().Add(e.remaining)
@@ -133,10 +135,15 @@ func (e *Engine) Resume() bool {
 func (e *Engine) Stop() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.setIdleLocked()
+}
+
+func (e *Engine) setIdleLocked() {
 	e.status = Idle
 	e.duration = 0
 	e.remaining = 0
 	e.deadline = time.Time{}
+	e.finishedAt = time.Time{}
 	e.label = ""
 	e.presetID = ""
 }
@@ -148,12 +155,18 @@ func (e *Engine) Dismiss() bool {
 	if e.status != Finished {
 		return false
 	}
-	e.status = Idle
-	e.duration = 0
-	e.remaining = 0
-	e.deadline = time.Time{}
-	e.label = ""
-	e.presetID = ""
+	e.setIdleLocked()
+	return true
+}
+
+// DismissExpired returns to idle once a finished countdown has been held for hold.
+func (e *Engine) DismissExpired(hold time.Duration) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.status != Finished || e.clock.Now().Sub(e.finishedAt) < hold {
+		return false
+	}
+	e.setIdleLocked()
 	return true
 }
 
@@ -175,17 +188,18 @@ func (e *Engine) Adjust(delta time.Duration) bool {
 	defer e.mu.Unlock()
 	switch e.status {
 	case Running:
+		now := e.clock.Now()
 		e.deadline = e.deadline.Add(delta)
-		if !e.deadline.After(e.clock.Now()) {
-			e.finishLocked()
+		if !e.deadline.After(now) {
+			e.finishLocked(now)
 			return true
 		}
-		e.remaining = e.deadline.Sub(e.clock.Now())
+		e.remaining = e.deadline.Sub(now)
 		return true
 	case Paused:
 		e.remaining += delta
 		if e.remaining <= 0 {
-			e.finishLocked()
+			e.finishLocked(e.clock.Now())
 			return true
 		}
 		return true
@@ -199,19 +213,23 @@ func (e *Engine) Adjust(delta time.Duration) bool {
 func (e *Engine) Tick() (State, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.status == Running && !e.deadline.After(e.clock.Now()) {
-		e.finishLocked()
-		return e.snapshotLocked(), true
+	if e.status == Running {
+		now := e.clock.Now()
+		if !e.deadline.After(now) {
+			e.finishLocked(now)
+			return e.snapshotLocked(), true
+		}
 	}
 	return e.snapshotLocked(), false
 }
 
-func (e *Engine) finishLocked() {
+func (e *Engine) finishLocked(now time.Time) {
 	if e.status == Finished {
 		return
 	}
 	e.status = Finished
 	e.finishSeq++
+	e.finishedAt = now
 	e.remaining = 0
 	e.deadline = time.Time{}
 }

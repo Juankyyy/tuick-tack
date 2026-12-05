@@ -4,6 +4,7 @@ package tray
 
 import (
 	"log"
+	"runtime"
 	"sync"
 	"time"
 
@@ -173,7 +174,6 @@ func (t *Tray) Refresh() {
 	if t == nil || t.actions == nil {
 		return
 	}
-	st := t.actions.Snapshot()
 	cfg := t.actions.Config()
 	sound := t.actions.SoundEnabled()
 	startup := t.actions.AutostartEnabled()
@@ -186,7 +186,7 @@ func (t *Tray) Refresh() {
 	if !t.ready {
 		return
 	}
-	t.updateLocked(st, cfg)
+	t.updateLocked(t.actions.Snapshot(), cfg)
 	t.updateReleaseLocked(latest, hasUpdate)
 	t.updateCheckLocked(checkState, checkCurrent)
 	t.updateChecksLocked(sound, startup, miniTimer, cfg.SoundName, cfg.Volume)
@@ -198,7 +198,10 @@ func (t *Tray) updateLocked(st engine.State, cfg config.Config) {
 	systray.SetTooltip(tooltip)
 	setMenuBarTitle(menuBarTitle(st))
 
-	icon := t.finished.iconStatus(st, time.Now())
+	icon := st.Status
+	if runtime.GOOS == "darwin" {
+		icon = t.finished.iconStatus(st, time.Now())
+	}
 	if icon != t.iconStatus {
 		t.iconStatus = icon
 		systray.SetIcon(iconFor(icon))

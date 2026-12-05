@@ -133,7 +133,6 @@ func (s *Server) handleConn(conn net.Conn) {
 	// they are the first two messages the client sees.
 	helloReply := protocol.NewHello(s.version, s.backend.Config(), s.backend.Update(), s.withWindow)
 	c.enqueue(helloReply)
-	c.enqueue(protocol.NewState(s.backend.Snapshot()))
 
 	s.mu.Lock()
 	if s.closed {
@@ -141,6 +140,9 @@ func (s *Server) handleConn(conn net.Conn) {
 		c.close()
 		return
 	}
+	// Take the snapshot under the registration lock so a state broadcast
+	// cannot land between the snapshot and the new client becoming visible.
+	c.enqueue(protocol.NewState(s.backend.Snapshot()))
 	s.wg.Add(2)
 	s.clients[c] = struct{}{}
 	s.mu.Unlock()

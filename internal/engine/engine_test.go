@@ -149,6 +149,36 @@ func TestAdjustRunningToZero(t *testing.T) {
 	}
 }
 
+func TestDismissExpiredAfterReplacement(t *testing.T) {
+	e, clock := newTestEngine()
+	const hold = 30 * time.Second
+	e.Start(time.Minute, "first", "")
+	e.Adjust(-time.Minute)
+	clock.Advance(hold - time.Second)
+	e.Start(time.Minute, "replacement", "p1")
+	clock.Advance(time.Second)
+	if e.DismissExpired(hold) || e.Snapshot().Status != Running {
+		t.Fatal("old finish expired a running replacement")
+	}
+
+	e.Pause()
+	e.Adjust(-time.Minute)
+	clock.Advance(hold - time.Millisecond)
+	if e.DismissExpired(hold) || e.Snapshot().Status != Finished {
+		t.Fatal("replacement finish expired early")
+	}
+	clock.Advance(time.Millisecond)
+	if !e.DismissExpired(hold) || e.DismissExpired(hold) || e.Snapshot().Status != Idle {
+		t.Fatal("replacement finish should expire exactly once")
+	}
+	if !e.Restart() {
+		t.Fatal("expiry discarded the last countdown")
+	}
+	if st := e.Snapshot(); st.Status != Running || st.FinishSeq != 2 || st.Label != "replacement" || st.PresetID != "p1" {
+		t.Fatalf("restart after expiry: %+v", st)
+	}
+}
+
 func TestReplaceDoesNotCountAsFinish(t *testing.T) {
 	e, clock := newTestEngine()
 	e.Start(5*time.Minute, "five", "p5")

@@ -4,6 +4,7 @@ import (
 	"io"
 	"log"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -69,6 +70,72 @@ func TestStatsTrackPausedSession(t *testing.T) {
 	}
 	if store.Len() != 1 {
 		t.Fatalf("store rows = %d", store.Len())
+	}
+}
+
+func TestFinishedTimerResetsAndPublishesIdle(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("automatic reset is Windows-only")
+	}
+	d, store, clock := testDaemon(t)
+	d.startTimer(1, "Focus", "p1")
+	clock.Advance(time.Second)
+	d.tickTimer()
+
+	pipe := testEndpoint(t)
+	d.server = ipc.NewServer(pipe, "test", d, true)
+	if err := d.server.Start(); err != nil {
+		t.Fatalf("start server: %v", err)
+	}
+	t.Cleanup(func() { _ = d.server.Close() })
+
+	readState := func(client *ipc.Client) protocol.StateMessage {
+		t.Helper()
+		_ = client.SetReadDeadline(time.Now().Add(3 * time.Second))
+		msg, err := client.ReadMessage()
+		if err != nil {
+			t.Fatalf("read state: %v", err)
+		}
+		state, ok := msg.(protocol.StateMessage)
+		if !ok {
+			t.Fatalf("expected state, got %T", msg)
+		}
+		return state
+	}
+	connect := func() *ipc.Client {
+		t.Helper()
+		client, _, err := ipc.Dial(pipe)
+		if err != nil {
+			t.Fatalf("dial: %v", err)
+		}
+		t.Cleanup(func() { _ = client.Close() })
+		return client
+	}
+
+	clock.Advance(30*time.Second - time.Millisecond)
+	d.tickTimer()
+	client := connect()
+	if st := readState(client); st.Status != string(engine.Finished) || st.FinishSeq != 1 {
+		t.Fatalf("before expiry: %+v", st)
+	}
+	clock.Advance(time.Millisecond)
+	if err := client.Send(protocol.ClientMessage{Type: protocol.TypeGetState}); err != nil {
+		t.Fatalf("request state at expiry: %v", err)
+	}
+	d.tickTimer()
+	// The request may be handled before or after the tick. Once idle is
+	// broadcast, a get_state response must never restore finished.
+	first, second := readState(client), readState(client)
+	if first.Status != string(engine.Finished) && first.Status != string(engine.Idle) {
+		t.Fatalf("unexpected first state: %+v", first)
+	}
+	for _, st := range []protocol.StateMessage{second, readState(connect())} {
+		if st.Status != string(engine.Idle) || st.FinishSeq != 1 || st.DurationMS != 0 || st.Label != "" {
+			t.Fatalf("after expiry: %+v", st)
+		}
+	}
+	if records := store.Records(); len(records) != 1 || records[0].Outcome != stats.Completed {
+		t.Fatalf("history after expiry: %+v", records)
 	}
 }
 
