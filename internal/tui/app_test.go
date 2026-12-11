@@ -2615,7 +2615,7 @@ func TestSoundModal(t *testing.T) {
 		t.Fatalf("sound cursor = %d, want digital", m.soundCursor)
 	}
 	plain := assertFrame(t, m, 80, 24)
-	for _, want := range []string{"Sound", "Digital", "Volume", "80%", "preview", "mute", copy.T(copy.SoundHint), copy.T(copy.SoundActionHint)} {
+	for _, want := range []string{"Sound", "Chime", "Marimba", "Digital", "Deep", "Pulse", "Coin", "Wave", "Blip", "Volume", "80%", "preview", "mute", copy.T(copy.SoundHint), copy.T(copy.SoundActionHint)} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("sound modal missing %q", want)
 		}
@@ -2649,6 +2649,16 @@ func TestSoundModal(t *testing.T) {
 	m.width, m.height = 120, 40
 	press(m, 'v', "v")
 	assertFrame(t, m, 120, 40)
+	press(m, tea.KeyEscape, "")
+
+	// The eight-entry sheet must also fit the minimum size, with the
+	// volume percentage fully inside the clipped sheet.
+	m.width, m.height = 48, 22
+	press(m, 'v', "v")
+	plain = assertFrame(t, m, 48, 22)
+	if !strings.Contains(plain, "80%") {
+		t.Errorf("sound modal at 48x22 lost the volume percentage:\n%s", plain)
+	}
 }
 
 func TestSoundModalDuringRunning(t *testing.T) {

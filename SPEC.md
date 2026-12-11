@@ -64,7 +64,7 @@ Windows y solo se validan en un build manual pedido expresamente.
 - Presets 5/10/15 min editables + presets personalizados persistidos.
 - Entrada libre de duraciones (`25`, `12:30`, `90s`, `1h30m`).
 - Icono de bandeja con menú contextual para lanzar cualquier preset.
-- Chime de 3–5 s al llegar a 0.
+- Sonido de fin del pack (0.6–3.4 s) al llegar a 0.
 - Celebración con confeti en la TUI al llegar a 0.
 - Estilo cuidado: fondo ambiental a pantalla completa, cabecera de dos alturas, dígitos grandes con degradado y barra de progreso viva con checkpoints.
 - El countdown y el sonido sobreviven al cierre de la TUI.
@@ -310,7 +310,7 @@ Rutas de config e historial vía `os.UserConfigDir`/`os.UserCacheDir`; el histor
 - **Paused:** como running en ámbar, cabecera `PAUSED` con `on hold`, barra atenuada, meta con “[Space] resume”.
 - **Finished / celebración:** flash + confeti + una palabra grande al azar (`TIME'S UP!`, `DONE!`, `FINISHED!`, `TIME OUT!`, `THE END!`, `BINGO!`); la cabecera muestra `TIME'S UP!` y `at HH:MM`; tras 6 s, pantalla tranquila con resumen y `r` repeat / `Enter` close. A los 10 s del finish la TUI manda `dismiss` y vuelve a idle por sí sola; si hay un modal abierto espera a que se cierre, y un `r` o un cierre manual cancelan el plazo.
 - **Gestión de presets:** lista, añadir (`a`), editar (`e`), borrar (`d` con confirmación), restore defaults (`r`), start (`Enter`), close (`Esc`). `Tab` lleva el foco a la barra de acciones; `←/→` eligen acción y `Enter` la ejecuta. Las acciones que necesitan un preset se atenúan y se saltan si la lista está vacía.
-- **Sonido:** modal `v` con on/off, lista Chime/Marimba/Digital/Deep, volumen 0–100 en pasos de 5, preview con `Space` y mute con `m`. Elegir sonido o cambiar volumen previsualiza si el sonido está activo.
+- **Sonido:** modal `v` con on/off, lista de ocho (Chime/Marimba/Digital/Deep/Pulse/Coin/Wave/Blip, en ese orden), volumen 0–100 en pasos de 5, preview con `Space` y mute con `m`. Elegir sonido o cambiar volumen previsualiza si el sonido está activo. La hoja crece con el catálogo: su altura y las filas de volumen/hints dependen de `len(config.Sounds)`.
 - **Fondos ambientales:** `b` cicla `aurora` (el original), `stars`, `fireflies`, `rain`, `waves`, `grid` (visible como **Sunset**) y `none`, con toast y persistencia en config. La aurora es el default y conserva el polvo de 30 motas; marea lo comparte. Estrellas, luciérnagas, lluvia, Sunset y none no añaden polvo. `none` deja el fondo de la terminal visible: el canvas no pinta celdas vacías y la app nunca fija `BackgroundColor`/`ForegroundColor` (tampoco con los demás fondos), así que no altera el color por defecto ni el acrílico de la terminal; los elementos de UI y la sombra del contador mantienen sus fondos, y el flash de celebración se omite. Con `none`, por defecto el texto que flota directamente sobre la terminal (marca, versión, estado, sub-línea, etiqueta, meta, input, atajos, sub-hint, enlace de actualización, status/toast/error y compacto) se pinta sobre una banda negra ajustada al texto con una celda de margen y tinta clara del tema; el contador no lleva banda y conserva su sombra de bloque. `n` activa/desactiva las bandas y el daemon guarda `readable_text`. Con las bandas desactivadas, la TUI pregunta el color real del fondo por OSC 11 (`tea.RequestBackgroundColor`) al arrancar, al entrar en `none` y al conectar; si es claro, ese texto y el contador usan una tinta oscura derivada del tema con contraste WCAG (7:1 texto, 4.5:1 secundario, 3:1 grande/decorativo). Si el terminal no responde a OSC 11 o el fondo es oscuro, se conserva la paleta actual; con cualquier otro fondo no hay bandas ni adaptación. En compacto, `none` tampoco rellena el fondo: las bandas se ajustan a cada línea. `b` se ignora mientras hay texto en el input y en modo compacto. Los efectos leen el progreso, la pausa y los últimos 10 s, pero solo pintan fondo: el texto, el flash de celebración y el confeti no cambian.
 - **Confirmación de cancelar:** overlay “Stop the countdown? Enter yes · Esc no”.
 - **Ayuda:** overlay `?` con título "Help" y dos columnas agrupadas —Timer, Duration, Panels, Display y App— con las teclas en una columna fija, las acciones alineadas y las notas en gris; `[n]` bandas de lectura (solo con `none`) y, solo en Windows, `[M]` mini timer. `[q]` cierra solo la TUI y `[Shift+Q]` cierra la TUI y el daemon (salvo en el nombre de un preset, donde escribe `Q`). Por debajo de 80 columnas usa una variante compacta de una columna; no hay scroll. Los atajos internos de presets y sonido no se duplican: cada panel los muestra al abrirse.
@@ -474,7 +474,7 @@ Start              ▸ 5 min · 10 min · 15 min · Custom…
 Pause / Resume
 Stop
 Sound              ✓
-Sound settings     ▸ Chime · Marimba · Digital · Deep · Preview
+Sound settings     ▸ Chime · Marimba · Digital · Deep · Pulse · Coin · Wave · Blip · Preview
 Volume 80%         ▸ -5% · +5% · 0% · 25% · 50% · 75% · 100%
 Start with Windows / Start at login
 Mini timer         ✓
@@ -492,7 +492,7 @@ Quit
 - **Pause / Resume:** un solo ítem con título dinámico; habilitado según estado.
 - **Stop:** habilitado en running/paused/finished; en finished actúa como dismiss.
 - **Sound:** check; persiste en config y silencia el sonido de fin.
-- **Sound settings:** submenú con los cuatro sonidos y check en el activo; Preview reproduce la selección. Elegir un sonido previsualiza si Sound está activo.
+- **Sound settings:** submenú con los ocho sonidos y check en el activo; Preview reproduce la selección. Elegir un sonido previsualiza si Sound está activo.
 - **Volume:** submenú con título dinámico; -5%/+5% y atajos 0/25/50/75/100. Cada cambio previsualiza si Sound está activo.
 - **Start with Windows / Start at login:** check. En Windows lee/escribe `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, valor `TuickTack` apuntando a `"tuick-tack.exe" --daemon --hidden`; sin admin. Al arrancar, el daemon migra un valor antiguo de `tuick-tack-tray.exe` para conservar el ajuste. En macOS crea/borra `~/Library/LaunchAgents/com.juankyyy.tuick-tack.plist` con `RunAtLoad=true` y `KeepAlive=false`, apuntando al binario del `.app` con `--daemon --hidden`; `launchctl bootstrap/bootout gui/$(id -u)` aplica el cambio y el plist se reescribe al arrancar si la app se movió. En builds de `go run` el autostart queda deshabilitado: la ruta del ejecutable es temporal.
 - **Mini timer:** check solo en Windows. Activa el overlay de la barra de tareas y persiste en `mini_timer`; por defecto está activado. En macOS el ítem no se crea: el menu bar ya muestra el tiempo junto al icono.
@@ -557,11 +557,16 @@ Windows 11 no permite incrustar widgets de terceros en la barra de tareas: los d
 
 ## 13. Sonido
 
-- Pack de cuatro WAV originales, 44.1 kHz, 16-bit, mono, generado por `tools/gen-sounds` (sin samples con copyright):
-  - `chime`: arpegio de campana de 4.0 s.
-  - `marimba`: figura de madera de 2.8 s.
-  - `digital`: motivo synth de 1.7 s (predeterminado).
-  - `deep`: gong grave de 4.0 s.
+- Pack de ocho WAV originales, 44.1 kHz, 16-bit, mono, generado por `tools/gen-sounds` (sin samples con copyright). Cada sonido tiene su propio gesto melódico (no comparten un mismo arpegio con distinto timbre) y una duración entre 0.55 s y 3.4 s:
+  - `digital`: motivo chiptune de cuadrada suave con sub-grave, 1.35 s (predeterminado).
+  - `chime`: campana de cristal descendente y pausada, 3.4 s.
+  - `marimba`: golpes de madera rítmicos en registro medio-grave, 1.65 s.
+  - `deep`: golpe grave único con caída de tono, 3.2 s.
+  - `pulse`: dos blips cuadrados ascendentes, 0.55 s.
+  - `coin`: gesto de moneda en dos tonos con eco ligero, 1.4 s.
+  - `wave`: arpegio triangular descendente con delay horneado, 1.35 s.
+  - `blip`: un glide descendente suave 880→392 Hz, 0.65 s.
+- Loudness normalizado en el generador: limitador suave (techo 0.89) y escalado para que el RMS de la región activa sea 0.14 en los ocho sonidos; cambiar de sonido no cambia el volumen percibido. `TestSoundPackLoudnessNormalized` (daemon) fija pico ≤0.89 y RMS activo 0.14 ±10 % para todo el catálogo. Los cuatro IDs originales conservan su identidad, así que no hay migración: la config sigue en v9 y el defecto sigue siendo `digital`.
 - Los WAV viven en `assets/sounds/` y se embeben con `//go:embed`; `go generate ./assets` los regenera de forma determinista.
 - Al preparar la reproducción, el daemon escala las muestras PCM por `volume/100` y escribe una variante en `%LOCALAPPDATA%\tuick-tack\sounds\<sonido>-<volumen>.wav` en Windows o `~/Library/Caches/tuick-tack/sounds/<sonido>-<volumen>.wav` en macOS (escritura atómica, limpieza de variantes antiguas).
 - Reproducción Windows: `winmm.dll!PlaySoundW(path, 0, SND_FILENAME|SND_ASYNC|SND_NODEFAULT)`.
@@ -625,7 +630,7 @@ internal/
     theme/
     fx/                       # backdrops + dust + confetti
 assets/
-  sounds/ chime.wav marimba.wav digital.wav deep.wav
+  sounds/ chime.wav marimba.wav digital.wav deep.wav pulse.wav coin.wav wave.wav blip.wav
   icon.ico                    # ICO multi-tamaño del ejecutable (winres)
   icon.png                    # máster 256 px para previews
   icon.iconset/               # entradas del .icns de macOS (congelado)
@@ -719,7 +724,7 @@ Módulo Go provisional: `tuick-tack` (local). Se puede cambiar a una ruta de Git
 5. Lanzar un preset desde la bandeja con la TUI cerrada → sonido y alerta.
 6. Añadir/editar/borrar preset → el submenú se actualiza; persistencia tras reiniciar.
 7. Entradas `25`, `12:30`, `90s`, `1h30m`, inválida.
-8. Temas: `t`, recorrer los 13 con preview, cancelar y aplicar; comprobar que persiste y que el mini timer cambia de paleta. Abrir `v`, recorrer los cuatro sonidos y probar 0/5/50/80/100 %; preview con `Space`; mute; “Start with Windows” on/off; “Quit”.
+8. Temas: `t`, recorrer los 13 con preview, cancelar y aplicar; comprobar que persiste y que el mini timer cambia de paleta. Abrir `v`, recorrer los ocho sonidos y probar 0/5/50/80/100 %; preview con `Space`; mute; “Start with Windows” on/off; “Quit”.
 9. Migrar un config v1, v2 o v3 → aparece v4: v1 fija digital/80; v2 y v3 conservan sonido, volumen y tamaño; todos conservan presets, tema y mute y dejan la posición de ventana sin definir.
 10. 48×22, 80×24 y 120×40; resize durante el confeti; con una TUI abierta, el clic en la bandeja la enfoca sin abrir otra; lanzar `tuick-tack.exe` a mano también la enfoca y sale.
 11. El daemon (`--daemon --hidden`) no muestra consola; la TUI sí.

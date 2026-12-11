@@ -23,6 +23,10 @@ var soundAssets = map[string][]byte{
 	config.SoundMarimba: assets.MarimbaWAV,
 	config.SoundDigital: assets.DigitalWAV,
 	config.SoundDeep:    assets.DeepWAV,
+	config.SoundPulse:   assets.PulseWAV,
+	config.SoundCoin:    assets.CoinWAV,
+	config.SoundWave:    assets.WaveWAV,
+	config.SoundBlip:    assets.BlipWAV,
 }
 
 // soundPlayer extracts the selected sound at the configured volume into the

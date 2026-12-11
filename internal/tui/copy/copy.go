@@ -235,6 +235,10 @@ const (
 	SoundMarimba    = Key("sound.marimba")
 	SoundDigital    = Key("sound.digital")
 	SoundDeep       = Key("sound.deep")
+	SoundPulse      = Key("sound.pulse")
+	SoundCoin       = Key("sound.coin")
+	SoundWave       = Key("sound.wave")
+	SoundBlip       = Key("sound.blip")
 
 	ThemeTitle = Key("theme.title")
 	ThemeHint  = Key("theme.hint")
@@ -659,6 +663,10 @@ var texts = map[Key]string{
 	SoundMarimba:    "Marimba",
 	SoundDigital:    "Digital",
 	SoundDeep:       "Deep",
+	SoundPulse:      "Pulse",
+	SoundCoin:       "Coin",
+	SoundWave:       "Wave",
+	SoundBlip:       "Blip",
 
 	ThemeTitle: "Themes",
 	ThemeHint:  "↑↓ preview · Enter apply · Esc cancel",
@@ -888,6 +896,14 @@ func SoundLabel(id string) string {
 		return T(SoundDigital)
 	case config.SoundDeep:
 		return T(SoundDeep)
+	case config.SoundPulse:
+		return T(SoundPulse)
+	case config.SoundCoin:
+		return T(SoundCoin)
+	case config.SoundWave:
+		return T(SoundWave)
+	case config.SoundBlip:
+		return T(SoundBlip)
 	default:
 		return id
 	}

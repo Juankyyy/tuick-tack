@@ -10,7 +10,7 @@ import _ "embed"
 //go:generate go run ../tools/gen-icons
 //go:generate go run ../tools/gen-banner
 
-// ChimeWAV is the original 4-second bell arpeggio (44.1 kHz, 16-bit, mono).
+// ChimeWAV is a descending glassy bell figure (44.1 kHz, 16-bit, mono).
 //
 //go:embed sounds/chime.wav
 var ChimeWAV []byte
@@ -29,6 +29,26 @@ var DigitalWAV []byte
 //
 //go:embed sounds/deep.wav
 var DeepWAV []byte
+
+// PulseWAV is two rising soft-square blips (44.1 kHz, 16-bit, mono).
+//
+//go:embed sounds/pulse.wav
+var PulseWAV []byte
+
+// CoinWAV is a two-tone coin gesture (44.1 kHz, 16-bit, mono).
+//
+//go:embed sounds/coin.wav
+var CoinWAV []byte
+
+// WaveWAV is a descending triangle arpeggio with baked delay (44.1 kHz, 16-bit, mono).
+//
+//go:embed sounds/wave.wav
+var WaveWAV []byte
+
+// BlipWAV is a single soft downward glide (44.1 kHz, 16-bit, mono).
+//
+//go:embed sounds/blip.wav
+var BlipWAV []byte
 
 // IdleIcon is the tray icon used while no countdown is active.
 //

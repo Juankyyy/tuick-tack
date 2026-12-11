@@ -1418,7 +1418,10 @@ func (m *Model) drawPresets(c *canvas.Canvas, base rect) {
 }
 
 func (m *Model) drawSound(c *canvas.Canvas, base rect) {
-	r := m.modalRect(base, 62, 16)
+	// The sheet grows with the sound catalog: the fixed-height version
+	// squeezed the volume row against an eight-entry list.
+	n := len(config.Sounds)
+	r := m.modalRect(base, 62, n+12)
 	m.drawOverlay(c, r, copy.T(copy.SoundTitle))
 	leftX := r.x + 3
 	width := r.w - 6
@@ -1459,14 +1462,22 @@ func (m *Model) drawSound(c *canvas.Canvas, base rect) {
 	}
 
 	// Volume row: [-5] [20 cells] [+5] 80%.
-	y = r.y + 9
+	y = r.y + 5 + n
 	c.Text(leftX, y, copy.T(copy.SoundVolume),
 		canvas.Style{FG: m.pal.Muted, HasFG: true, Bold: true})
 	minusX := leftX + 9
 	m.drawSoundStep(c, minusX, y, "-5", hitSoundVolumeDown)
 	barX := minusX + 6
+	// The bar takes up to 20 cells, but shrinks when the sheet is clipped
+	// by a narrow terminal so the [+5] step and the percentage stay inside.
 	barW := 20
-	filled := (m.cfg.Volume + 2) / 5
+	if maxBar := r.x + r.w - 13 - barX; maxBar < barW {
+		barW = maxBar
+	}
+	if barW < 2 {
+		barW = 2
+	}
+	filled := (m.cfg.Volume*barW + 50) / 100
 	if filled > barW {
 		filled = barW
 	}
@@ -1478,15 +1489,21 @@ func (m *Model) drawSound(c *canvas.Canvas, base rect) {
 			col = theme.Lerp(m.pal.Accent, m.pal.Accent2, float64(i)/float64(barW-1))
 		}
 		c.Set(barX+i, y, ch, canvas.Fg(col))
-		m.addHit(barX+i, y, 1, 1, hitSoundBar, (i+1)*5)
+		// Map the cell back to a 5% volume step at whatever width the
+		// bar ended up with.
+		vol := (((i + 1) * 100 / barW) + 2) / 5 * 5
+		if vol > 100 {
+			vol = 100
+		}
+		m.addHit(barX+i, y, 1, 1, hitSoundBar, vol)
 	}
 	plusX := barX + barW + 1
 	m.drawSoundStep(c, plusX, y, "+5", hitSoundVolumeUp)
 	pct := fmt.Sprintf("%d%%", m.cfg.Volume)
 	c.Text(plusX+6, y, pct, canvas.Style{FG: m.pal.Text, HasFG: true, Bold: true})
 
-	m.drawCenteredIn(c, r.x+2, r.y+11, r.w-4, copy.T(copy.SoundHint), canvas.Fg(m.pal.Muted))
-	m.drawCenteredIn(c, r.x+2, r.y+12, r.w-4, copy.T(copy.SoundActionHint), canvas.Fg(m.pal.Muted))
+	m.drawCenteredIn(c, r.x+2, y+2, r.w-4, copy.T(copy.SoundHint), canvas.Fg(m.pal.Muted))
+	m.drawCenteredIn(c, r.x+2, y+3, r.w-4, copy.T(copy.SoundActionHint), canvas.Fg(m.pal.Muted))
 
 	muteLabel := copy.T(copy.SoundUnmute)
 	if m.cfg.Sound {

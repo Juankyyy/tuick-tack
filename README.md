@@ -94,7 +94,7 @@ validation and QA, and would be announced separately from the Windows releases.
 | **Mini timer** | Keep the countdown on a Windows taskbar, with automatic monitor switching and a separate theme if you want one. Press `w` for settings. |
 | **Statistics** | `s` opens a full-screen view with a range summary and recent daily focus, a heatmap of up to a year (53 weeks) with a per-day detail line, time by start hour and weekday, per-preset totals and the latest sessions. |
 | **At zero** | The selected sound at the chosen volume, an alert tray icon, and full-screen pixel-art confetti. On Windows the timer returns to idle within 30 seconds. |
-| **Sound pack** | Chime, Marimba, Digital and Deep; 0–100% volume in 5% steps, with preview and mute. |
+| **Sound pack** | Eight original sounds (Chime, Marimba, Digital, Deep, Pulse, Coin, Wave and Blip), loudness-matched so switching sounds does not change how loud the alert feels; 0–100% volume in 5% steps, with preview and mute. |
 | **Thirteen themes** | Catppuccin Mocha (default), Tokyo Night, Dracula, Material Palenight, Gruvbox, Nord, Everforest, Kanagawa, Rose Pine, Osaka Jade, Ristretto, Matte Black and Vantablack. Press `t` for the live-preview picker. |
 | **Seven backgrounds** | Aurora (the original), Stars, Fireflies, Rain, Tide, Sunset and none. Press `b` to cycle; the daemon remembers the choice. |
 | **Readable `none`** | With `none`, the text that floats over the terminal gets a tight black backing, so it stays legible on white, acrylic or a background image. Press `n` to turn the bands off; they only exist with `none`. |
@@ -111,9 +111,9 @@ validation and QA, and would be announced separately from the Windows releases.
 |---|---|
 | Idle | Digits, `:`, `h`, `m`, `s` type a duration; `Backspace` deletes; `Enter` starts |
 | Idle | `←` `→` select a preset; `p` presets; `t` themes; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `u` check/install update; `?` help; `q` close |
-| Running | `Space` pause; `Esc` confirm cancel; `+` / `-` ±1 min; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `?` help; `q` close |
-| Paused | `Space` resume; `Esc` confirm cancel; `+` / `-` ±1 min; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `?` help |
-| Finished | `r` repeat; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `Enter` / `Esc` close the celebration (it also closes itself after 10 s) |
+| Running | `Space` pause; `←` `→` move between the buttons; `Enter` press the focused button; `Esc` confirm cancel; `+` / `-` ±1 min; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `?` help; `q` close |
+| Paused | `Space` resume; `←` `→` move between the buttons; `Enter` press the focused button; `Esc` confirm cancel; `+` / `-` ±1 min; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `?` help |
+| Finished | `←` `→` move between repeat/close; `Enter` press the focused button (repeat by default); `r` repeat; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `Esc` closes the celebration (it also closes itself after 10 s) |
 | Statistics | `←` `→` or `Tab` switch section; `1`–`4` jump; `t` range in the overview (7/30/90 days or all time); `↑` `↓` `PgUp` `PgDn` `Home` `End` or the wheel scroll; hovering a day in the activity heatmap shows its detail; `Esc` or `s` close |
 | Themes panel | `↑` `↓` preview; `PgUp` `PgDn` `Home` `End` or the wheel move; `Enter` apply; `Esc` cancel |
 | Sound panel | `↑` `↓` select the sound; `←` `→` volume ±5%; `Space` preview; `m` mute; `Esc` close |
@@ -148,7 +148,7 @@ Start            ▸ 5 min · 10 min · 15 min · Custom…
 Pause / Resume
 Stop
 Sound            ✓
-Sound settings   ▸ Chime · Marimba · Digital · Deep · Preview
+Sound settings   ▸ Chime · Marimba · Digital · Deep · Pulse · Coin · Wave · Blip · Preview
 Volume 80%       ▸ -5% · +5% · 0% · 25% · 50% · 75% · 100%
 Start with Windows
 Mini timer       ✓

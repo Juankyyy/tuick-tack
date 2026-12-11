@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"io"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -403,6 +404,48 @@ func TestScaleWAVAssets(t *testing.T) {
 			if volume == 100 && !bytes.Equal(scaled, original) {
 				t.Fatalf("scale %q at 100%% changed bytes", name)
 			}
+		}
+	}
+}
+
+// TestSoundPackLoudnessNormalized pins the pack contract from the
+// generator: every sound peaks under -1 dBFS and shares the same
+// active-region RMS, so switching sounds does not change how loud the
+// alert feels at a given volume.
+func TestSoundPackLoudnessNormalized(t *testing.T) {
+	for _, name := range config.Sounds {
+		samples := wavSamples(soundAssets[name])
+		peak := 0.0
+		for _, s := range samples {
+			if a := math.Abs(float64(s) / 32767); a > peak {
+				peak = a
+			}
+		}
+		if peak == 0 || peak > 0.891 {
+			t.Errorf("sound %q peak = %.3f, want <= 0.89", name, peak)
+		}
+		thr := 0.08 * peak
+		lo, hi := -1, -1
+		for i, s := range samples {
+			if math.Abs(float64(s)/32767) > thr {
+				if lo < 0 {
+					lo = i
+				}
+				hi = i
+			}
+		}
+		if lo < 0 || hi <= lo {
+			t.Errorf("sound %q has no active region", name)
+			continue
+		}
+		sum := 0.0
+		for _, s := range samples[lo : hi+1] {
+			v := float64(s) / 32767
+			sum += v * v
+		}
+		rms := math.Sqrt(sum / float64(hi-lo+1))
+		if rms < 0.126 || rms > 0.154 {
+			t.Errorf("sound %q active RMS = %.3f, want 0.14 +/-10%%", name, rms)
 		}
 	}
 }

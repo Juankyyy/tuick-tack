@@ -34,10 +34,18 @@ const (
 	SoundMarimba = "marimba"
 	SoundDigital = "digital"
 	SoundDeep    = "deep"
+	SoundPulse   = "pulse"
+	SoundCoin    = "coin"
+	SoundWave    = "wave"
+	SoundBlip    = "blip"
 )
 
-// Sounds lists the supported completion sounds in UI order.
-var Sounds = []string{SoundChime, SoundMarimba, SoundDigital, SoundDeep}
+// Sounds lists the supported completion sounds in UI order. The first four
+// predate the expanded pack, so existing selections keep their position.
+var Sounds = []string{
+	SoundChime, SoundMarimba, SoundDigital, SoundDeep,
+	SoundPulse, SoundCoin, SoundWave, SoundBlip,
+}
 
 // Volume bounds and the defaults used by a fresh or migrated config.
 const (

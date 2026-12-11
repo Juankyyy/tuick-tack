@@ -89,6 +89,7 @@ func TestSoundAndTrayCopyExists(t *testing.T) {
 		SoundTitle, SoundOn, SoundOff, SoundVolume, SoundPreview,
 		SoundMute, SoundUnmute, SoundHint, SoundActionHint,
 		SoundChime, SoundMarimba, SoundDigital, SoundDeep,
+		SoundPulse, SoundCoin, SoundWave, SoundBlip,
 		HelpSound,
 		TraySoundSettings, TraySoundSettingsTooltip, TraySoundPresetTooltip,
 		TraySoundPreview, TraySoundPreviewTooltip,
