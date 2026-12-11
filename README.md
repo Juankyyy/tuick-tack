@@ -113,7 +113,7 @@ validation and QA, and would be announced separately from the Windows releases.
 | Idle | `←` `→` select a preset; `p` presets; `t` themes; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `u` check/install update; `?` help; `q` close |
 | Running | `Space` pause; `←` `→` move between the buttons; `Enter` press the focused button; `Esc` confirm cancel; `+` / `-` ±1 min; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `?` help; `q` close |
 | Paused | `Space` resume; `←` `→` move between the buttons; `Enter` press the focused button; `Esc` confirm cancel; `+` / `-` ±1 min; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `?` help |
-| Finished | `←` `→` move between repeat/close; `Enter` press the focused button (repeat by default); `r` repeat; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `Esc` closes the celebration (it also closes itself after 10 s) |
+| Finished | `r` repeat; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `Enter` / `Esc` close the celebration (it also closes itself after 10 s) |
 | Statistics | `←` `→` or `Tab` switch section; `1`–`4` jump; `t` range in the overview (7/30/90 days or all time); `↑` `↓` `PgUp` `PgDn` `Home` `End` or the wheel scroll; hovering a day in the activity heatmap shows its detail; `Esc` or `s` close |
 | Themes panel | `↑` `↓` preview; `PgUp` `PgDn` `Home` `End` or the wheel move; `Enter` apply; `Esc` cancel |
 | Sound panel | `↑` `↓` select the sound; `←` `→` volume ±5%; `Space` preview; `m` mute; `Esc` close |

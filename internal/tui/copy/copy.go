@@ -457,7 +457,7 @@ var texts = map[Key]string{
 	ReadyMeta:        "Type a duration or pick a preset",
 	InputPlaceholder: "25 · 12:30 · 90s · 1h30m",
 	FinishedTitle:    "%s completed",
-	FinishedMeta:     "[←/→] move · [Enter] press · [r] repeat · [Esc] close",
+	FinishedMeta:     "[r] repeat · [Enter] close",
 	EndsAt:           "ends at %s",
 	TimeAt:           "at %s",
 	HeaderOnHold:     "on hold",

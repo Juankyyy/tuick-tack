@@ -1031,7 +1031,7 @@ func (m *Model) drawFinishedControls(c *canvas.Canvas, y, x, w int) {
 	m.drawButtons(c, y, x, w, []button{
 		{copy.T(copy.RepeatHint), hitRepeat, false},
 		{copy.T(copy.CloseHint), hitDismiss, false},
-	}, m.clampedControlsFocus())
+	}, hitNone)
 }
 
 func (m *Model) drawButtons(c *canvas.Canvas, y, x, w int, items []button, focus hitAction) {
