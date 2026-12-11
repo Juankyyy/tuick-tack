@@ -45,7 +45,7 @@ Windows es la única plataforma soportada y no cambia de comportamiento. El port
 | Arquitectura | Un ejecutable con dos modos (TUI y daemon), una sola cuenta atrás activa |
 | Idioma | UI en inglés; código, comentarios y commits en inglés; documentación en español |
 | Temas | `catppuccin` (por defecto) + 12 paletas oscuras (§10); selector con preview |
-| Aviso al terminar | Sonido elegible (1–5 s) con volumen 0–100 + icono de bandeja/menu bar en alerta + confeti en la TUI |
+| Aviso al terminar | Sonido elegible (0,55–3,4 s) con volumen 0–100 + icono de bandeja/menu bar en alerta + confeti en la TUI |
 | Estadísticas | Historial local `history.jsonl` (2000 registros), agregados en el daemon y pestaña `s` de la TUI con overview, actividad (heatmap de hasta 53 semanas con detalle por día), presets y sesiones recientes |
 | Toast nativo | Solo para el resultado de una comprobación manual de actualizaciones: WinRT en Windows y `osascript` en macOS (congelado, sin clic); el aviso de fin sigue siendo sonido + TUI |
 
@@ -439,7 +439,7 @@ caiga al tema por defecto.
 
 1. `finish_seq` cambia → flash de fondo (~120 ms) + arranca el sonido del daemon.
 2. Ráfagas de confeti + una de seis palabras en bloques grandes (`TIME'S UP!`, `DONE!`, `FINISHED!`, `TIME OUT!`, `THE END!`, `BINGO!`), elegida al azar una vez por `finish_seq` y sin repetir la del finish anterior.
-3. ~6 s de animación; el sonido dura entre 1,7 y 4 s según el pack.
+3. ~6 s de animación; el sonido dura entre 0,55 y 3,4 s según el pack.
 4. Pantalla de celebración tranquila: “5 min completed”, hora, `r` repeat, `←/→` + `Enter` sobre los botones repeat/close (repeat enfocado por defecto), `Esc` close. A los 10 s del finish la TUI manda `dismiss` y vuelve a idle por sí sola, salvo que haya un modal abierto (espera a que se cierre).
 5. `Enter` pulsa el botón enfocado (repeat por defecto) y `Esc` cierra → idle y parar sonido; `r` → repetir la misma duración y volver al countdown.
 
@@ -768,7 +768,7 @@ No forma parte de la QA normal. El CI ya no compila macOS en cada push; la compi
 - [ ] La bandeja sobrevive al cierre de la TUI; clic izquierdo abre la TUI o enfoca la abierta; clic derecho abre el menú.
 - [ ] Una sola TUI: el tray y una segunda ejecución del exe enfocan la ventana existente sin duplicarla.
 - [ ] Los presets (5/10/15 + personalizados) se inician desde TUI y bandeja; persisten.
-- [ ] Sonido de fin de 1–5 s elegible entre cuatro, con volumen 0–100 y silencio; preview desde TUI y bandeja.
+- [ ] Sonido de fin de 0,55–3,4 s elegible entre ocho, con volumen 0–100 y silencio; preview desde TUI y bandeja.
 - [ ] La config v1 migra a v8 (digital/80, aurora, readable_text y mini_timer) y las versiones anteriores conservan sonido/volumen/tamaño/presets y traducen el tema (`midnight`→Catppuccin, `ember`→Ristretto, `mono`→Vantablack), sin perder el ajuste de mini timer al venir de v6.
 - [ ] El mini timer viene activado, se puede apagar desde la bandeja, con `M` en la TUI o con Hide, y persiste; el Help muestra `[M] mini timer`; aparece en running/paused y durante 10 s en finished, se abre y cierra con un fundido + subida de 160 ms que respeta el ajuste de animaciones de Windows, muestra una mano y un borde accent con transición al pasar el ratón, se oculta en idle, pasado ese tiempo y con la TUI enfocada, y respeta auto-hide/fullscreen.
 - [ ] El mini timer muestra el tiempo, la barra y `DONE!` al terminar, con 140×41 px de base (155 px para horas de dos dígitos), los 13 temas y bloques enteros a 100/125/150 %.

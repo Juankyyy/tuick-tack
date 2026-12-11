@@ -1995,6 +1995,16 @@ func TestTimerButtonArrowKeys(t *testing.T) {
 }
 
 func TestFinishedButtonArrowKeys(t *testing.T) {
+	// The finished buttons are pressable targets, not direct key hints:
+	// Enter presses the focused one, so the labels must not claim that
+	// Enter closes (or that r repeats) on its own. Those keys are
+	// announced by the finished meta line instead.
+	for _, key := range []copy.Key{copy.RepeatHint, copy.CloseHint} {
+		label := strings.ToLower(copy.T(key))
+		if strings.Contains(label, "enter") || strings.HasPrefix(label, "r ") {
+			t.Errorf("finished button label %q must not present itself as a direct key hint", copy.T(key))
+		}
+	}
 	m := finishedModel(80, 24)
 	if got := m.clampedControlsFocus(); got != hitRepeat {
 		t.Fatalf("initial finished focus = %v, want repeat", got)

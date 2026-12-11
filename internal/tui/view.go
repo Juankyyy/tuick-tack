@@ -847,12 +847,9 @@ func (m *Model) drawProgress(c *canvas.Canvas, y, x, w int) {
 }
 
 func (m *Model) drawMeta(c *canvas.Canvas, y, x, w int) {
-	// Running and paused stay empty: the hero already shows the remaining
-	// time in bigfont, so repeating it here only added noise. Keeping the
-	// row reserved avoids layout jumps between states.
-	if m.status() == engine.Running || m.status() == engine.Paused {
-		return
-	}
+	// Only called for idle and finished: the layout drops the meta row
+	// while running or paused (metaY = -1), where the hero already shows
+	// the remaining time in bigfont.
 	text := copy.T(copy.ReadyMeta)
 	col := m.stageColor(m.pal.Muted, m.pal.Muted, stageMutedContrast)
 	if m.status() == engine.Finished {

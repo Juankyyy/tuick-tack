@@ -566,8 +566,8 @@ var texts = map[Key]string{
 	HeroTheEnd:       "THE END!",
 	HeroBingo:        "BINGO!",
 	LabelFocus:       "Focus",
-	RepeatHint:       "r repeat",
-	CloseHint:        "enter close",
+	RepeatHint:       "repeat",
+	CloseHint:        "close",
 
 	StatsTitle:          "Statistics",
 	StatsOverview:       "overview",
