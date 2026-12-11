@@ -26,8 +26,6 @@ const (
 	ReadyTitle       = Key("ready.title")
 	ReadyMeta        = Key("ready.meta")
 	InputPlaceholder = Key("input.placeholder")
-	PausedMeta       = Key("paused.meta")
-	RunningMeta      = Key("running.meta")
 	FinishedTitle    = Key("finished.title")
 	FinishedMeta     = Key("finished.meta")
 	EndsAt           = Key("ends.at")
@@ -458,8 +456,6 @@ var texts = map[Key]string{
 	ReadyTitle:       "Ready when you are",
 	ReadyMeta:        "Type a duration or pick a preset",
 	InputPlaceholder: "25 · 12:30 · 90s · 1h30m",
-	PausedMeta:       "%s remaining · [Space] resume",
-	RunningMeta:      "%s remaining",
 	FinishedTitle:    "%s completed",
 	FinishedMeta:     "[r] repeat · [Enter] close",
 	EndsAt:           "ends at %s",

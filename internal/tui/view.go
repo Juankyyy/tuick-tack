@@ -50,7 +50,7 @@ type viewLayout struct {
 	heroY     int
 	labelY    int
 	barY      int
-	metaY     int // -1 in the tight layout: the meta line is dropped
+	metaY     int // -1 when the meta line is dropped: tight layout, running, paused
 	controlsY int
 	inputY    int
 	chipsY    int
@@ -126,16 +126,21 @@ func (m *Model) layout(w, h int) viewLayout {
 	// presets/controls, so it is centred as a whole and the spare rows stay
 	// under the hints rather than between the presets and the bottom edge.
 	// From 22 rows the redundant meta line is dropped to keep that minimum
-	// readable.
+	// readable. Running and paused drop it at every height too: the hero
+	// already shows the remaining time, so reserving the row would leave a
+	// phantom gap under the progress bar and centre the block on a height
+	// it does not really have. Idle and finished keep their meta text.
 	tight := h < tightRows
+	dropMeta := tight || m.status() == engine.Running || m.status() == engine.Paused
 	// From 24 rows there is room for a last, quieter hint under the main key
 	// hints. The tight layout (22-23 rows) keeps only the essentials.
 	subHint := !tight
 	blockH := bigfont.GlyphH + 3*gap + 3
 	groupH := blockH + 3*gap + 3
-	if tight {
+	if dropMeta {
 		groupH -= gap + 1
-	} else if subHint {
+	}
+	if subHint {
 		// The update hint has a blank row above it.
 		groupH += 2
 	}
@@ -157,7 +162,7 @@ func (m *Model) layout(w, h int) viewLayout {
 	barY := labelY + 1 + barGap
 	metaY := -1
 	controlsY := 0
-	if tight {
+	if dropMeta {
 		controlsY = barY + 2*gap + 1
 	} else {
 		metaY = barY + 1 + gap
@@ -842,18 +847,16 @@ func (m *Model) drawProgress(c *canvas.Canvas, y, x, w int) {
 }
 
 func (m *Model) drawMeta(c *canvas.Canvas, y, x, w int) {
+	// Running and paused stay empty: the hero already shows the remaining
+	// time in bigfont, so repeating it here only added noise. Keeping the
+	// row reserved avoids layout jumps between states.
+	if m.status() == engine.Running || m.status() == engine.Paused {
+		return
+	}
 	text := copy.T(copy.ReadyMeta)
 	col := m.stageColor(m.pal.Muted, m.pal.Muted, stageMutedContrast)
-	switch m.status() {
-	case engine.Running:
-		text = copy.T(copy.RunningMeta, duration.Format(m.remaining()))
-		col = m.stageColor(m.pal.Muted, m.pal.Muted, stageMutedContrast)
-	case engine.Paused:
-		text = copy.T(copy.PausedMeta, duration.Format(m.remaining()))
-		col = m.stageColor(m.pal.Warn, m.pal.Warn, stageAccentContrast)
-	case engine.Finished:
+	if m.status() == engine.Finished {
 		text = copy.T(copy.FinishedMeta)
-		col = m.stageColor(m.pal.Muted, m.pal.Muted, stageMutedContrast)
 	}
 	m.drawCenteredBand(c, y, text, canvas.Fg(col), x, w)
 }

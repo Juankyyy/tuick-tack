@@ -1248,20 +1248,70 @@ func TestViewHasNoWindowFrame(t *testing.T) {
 }
 
 func TestViewRunningPaused(t *testing.T) {
-	m, _ := testModel(80, 24)
-	applyRunning(m)
-	plain := assertFrame(t, m, 80, 24)
-	for _, want := range []string{"RUNNING", "5 min", "remaining", "ends at", "pause", "cancel", copy.T(copy.ControlsRunning)} {
-		if !strings.Contains(plain, want) {
-			t.Errorf("running view missing %q", want)
+	for _, size := range [][2]int{{80, 24}, {120, 40}} {
+		m, _ := testModel(size[0], size[1])
+		applyRunning(m)
+		plain := assertFrame(t, m, size[0], size[1])
+		for _, want := range []string{"RUNNING", "5 min", "ends at", "pause", "cancel", copy.T(copy.ControlsRunning)} {
+			if !strings.Contains(plain, want) {
+				t.Errorf("running view missing %q", want)
+			}
+		}
+		// The hero already shows the remaining time; the meta line must not
+		// repeat it.
+		if strings.Contains(plain, "remaining") {
+			t.Errorf("running view should not repeat the remaining time")
+		}
+		m.state.Status = "paused"
+		m.state.RemainingMS = 120000
+		plain = assertFrame(t, m, size[0], size[1])
+		for _, want := range []string{"PAUSED", "resume", "[Space] resume", copy.T(copy.ControlsPaused)} {
+			if !strings.Contains(plain, want) {
+				t.Errorf("paused view missing %q", want)
+			}
+		}
+		if strings.Contains(plain, "remaining") {
+			t.Errorf("paused view should not repeat the remaining time")
 		}
 	}
-	m.state.Status = "paused"
-	m.state.RemainingMS = 120000
-	plain = assertFrame(t, m, 80, 24)
-	for _, want := range []string{"PAUSED", "resume", "[Space] resume", "remaining · [Space] resume", copy.T(copy.ControlsPaused)} {
-		if !strings.Contains(plain, want) {
-			t.Errorf("paused view missing %q", want)
+}
+
+func TestRunningPausedLayoutDropsMeta(t *testing.T) {
+	// Running and paused use the tight bar-to-controls spacing at every
+	// height, so the block centres on its real height instead of reserving
+	// a phantom meta row under the progress bar. The sub-hint stays.
+	for _, tc := range []struct {
+		w, h                   int
+		gap                    int
+		heroY, barY, controlsY int
+	}{
+		{80, 24, 1, 5, 14, 17},
+		{80, 30, 1, 8, 18, 21},
+		{120, 40, 2, 10, 22, 27},
+	} {
+		m, _ := testModel(tc.w, tc.h)
+		applyRunning(m)
+		for _, status := range []string{"running", "paused"} {
+			m.state.Status = status
+			l := m.layout(tc.w, tc.h)
+			if l.metaY != -1 {
+				t.Errorf("%dx%d %s metaY = %d, want -1 (meta dropped)", tc.w, tc.h, status, l.metaY)
+			}
+			if l.heroY != tc.heroY || l.barY != tc.barY || l.controlsY != tc.controlsY {
+				t.Errorf("%dx%d %s rows hero/bar/controls = %d/%d/%d, want %d/%d/%d",
+					tc.w, tc.h, status, l.heroY, l.barY, l.controlsY, tc.heroY, tc.barY, tc.controlsY)
+			}
+			if got, want := l.controlsY-l.barY, 2*tc.gap+1; got != want {
+				t.Errorf("%dx%d %s controls are %d rows under the bar, want tight %d", tc.w, tc.h, status, got, want)
+			}
+			if l.subHintY < 0 {
+				t.Errorf("%dx%d %s should keep the sub-hint from 24 rows", tc.w, tc.h, status)
+			}
+		}
+		// Idle keeps its meta line (and the roomier spacing) at the same size.
+		m.state.Status = string(engine.Idle)
+		if l := m.layout(tc.w, tc.h); l.metaY < 0 {
+			t.Errorf("%dx%d idle metaY = %d, want the meta line kept", tc.w, tc.h, l.metaY)
 		}
 	}
 }

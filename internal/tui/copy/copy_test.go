@@ -117,7 +117,7 @@ func TestPresetCopyExists(t *testing.T) {
 }
 
 func TestHeaderCopyExists(t *testing.T) {
-	for _, key := range []Key{RunningMeta, EndsAt, TimeAt, HeaderOnHold, HeaderNoTimer} {
+	for _, key := range []Key{EndsAt, TimeAt, HeaderOnHold, HeaderNoTimer} {
 		if T(key) == "" || T(key) == string(key) {
 			t.Errorf("header copy key %q has no text", key)
 		}
@@ -191,7 +191,7 @@ func TestKeyHintsUseBracketFormat(t *testing.T) {
 	keys := []Key{
 		ControlsIdle, ControlsRunning, ControlsPaused, ControlsFinished,
 		CompactIdle, CompactRunning, CompactPaused, CompactFinished, CompactStopHint,
-		FinishedMeta, PausedMeta,
+		FinishedMeta,
 		HelpStart, HelpPause, HelpCancel, HelpAdjust, HelpRepeat, HelpPickPreset,
 		HelpPresets, HelpSound, HelpMute, HelpStats, HelpUpdate, HelpTheme,
 		HelpBackground, HelpReadable, HelpQuit, HelpQuitAll, HelpClose,
