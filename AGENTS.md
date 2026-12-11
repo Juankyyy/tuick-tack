@@ -209,6 +209,26 @@ La fuente funcional es `SPEC.md`; este documento manda en el proceso.
   `body` de la release, desde ese encabezado hasta el siguiente `##`; mantenerla al
   principio de cada release. Si falta, la app cae al body completo. `internal/update`
   recorta el body a 16 KiB y lo envía como `notes` (campo aditivo; no sube `Protocol`).
+- **Encoding de las notas**: el fichero de notas se escribe en UTF-8 (editor o
+  herramienta de escritura) y se pasa tal cual a `gh release create --notes-file`;
+  nunca se genera a través de un pipeline de la consola de PowerShell/cmd, porque
+  con la página de códigos 850 un `—` se sube como `ÔÇö` (mojibake). Tras publicar,
+  releer el body y comprobar que no queda ningún `ÔÇö`.
+- **Sección Download (obligatoria)**: las notas de cada release Windows terminan con
+  la tabla de descarga de v0.4.2/v0.4.3, idéntica en formato y textos; solo cambian
+  el tag de las URLs (`vX.Y.Z`) y los tamaños reales de los assets de esa release
+  (los `.exe` como `~X.X MB` y `SHA256SUMS.txt` en bytes exactos):
+  ```md
+  ## 📦 Download
+
+  | File | Size | What it is |
+  |---|---:|---|
+  | [`tuick-tack-setup.exe`](https://github.com/Juankyyy/tuick-tack/releases/download/vX.Y.Z/tuick-tack-setup.exe) | ~5.8 MB | Per-user installer; recommended |
+  | [`tuick-tack.exe`](https://github.com/Juankyyy/tuick-tack/releases/download/vX.Y.Z/tuick-tack.exe) | ~11.2 MB | Portable console TUI and daemon |
+  | [`SHA256SUMS.txt`](https://github.com/Juankyyy/tuick-tack/releases/download/vX.Y.Z/SHA256SUMS.txt) | 170 B | SHA-256 checksums for both executables |
+
+  Windows 10/11 x64. The build is unsigned, so SmartScreen may warn on first launch. Windows Terminal is recommended; `conhost` works as a fallback.
+  ```
 - **Procedimiento**: verificar `dev` (diff `main..dev`, `go vet`, `go test`, `go build`),
   actualizar `winres/winres.json` (FileVersion/ProductVersion) y regenerar el `.syso`,
   actualizar docs, merge/push a `main`, tag, compilar desde `main` con `-Installer`,
