@@ -1889,6 +1889,232 @@ func TestFinishedKeys(t *testing.T) {
 	}
 }
 
+func finishedModel(w, h int) *Model {
+	m, _ := testModel(w, h)
+	m.applyState(protocol.StateMessage{
+		Type: protocol.TypeState, Status: "finished",
+		DurationMS: 60000, Label: "1 min", FinishSeq: 1,
+	})
+	return m
+}
+
+func TestTimerButtonArrowKeys(t *testing.T) {
+	m, _ := testModel(80, 24)
+	applyRunning(m)
+	if got := m.clampedControlsFocus(); got != hitPause {
+		t.Fatalf("initial focus = %v, want the pause button", got)
+	}
+	for _, want := range []hitAction{hitAdjustPlus, hitAdjustMinus, hitCancel, hitPause} {
+		press(m, tea.KeyRight, "")
+		if got := m.clampedControlsFocus(); got != want {
+			t.Fatalf("right arrow focus = %v, want %v", got, want)
+		}
+	}
+	press(m, tea.KeyLeft, "")
+	if got := m.clampedControlsFocus(); got != hitCancel {
+		t.Fatalf("left arrow from pause should wrap to cancel, got %v", got)
+	}
+	// Enter on cancel takes the same path as a click: ask first.
+	press(m, tea.KeyEnter, "")
+	if m.modal != modalConfirmStop {
+		t.Fatalf("Enter on cancel should open the confirmation, got %v", m.modal)
+	}
+	press(m, tea.KeyEscape, "")
+	if m.modal != modalNone {
+		t.Fatalf("escape should cancel the confirmation, got %v", m.modal)
+	}
+	// Space still toggles pause even with cancel focused.
+	press(m, tea.KeySpace, "")
+	if m.modal != modalNone {
+		t.Fatal("space with cancel focused should not open the confirmation")
+	}
+	if m.toast != copy.T(copy.ErrorOffline) {
+		t.Fatalf("space with cancel focused should toggle pause, toast = %q", m.toast)
+	}
+	// Enter on pause goes through togglePause, like Space.
+	m.controlsFocus = hitPause
+	m.toast = ""
+	press(m, tea.KeyEnter, "")
+	if m.toast != copy.T(copy.ErrorOffline) {
+		t.Fatalf("Enter on pause should toggle pause, toast = %q", m.toast)
+	}
+	// A click syncs the focus for the next arrow press.
+	m.performHit(hitbox{action: hitAdjustMinus})
+	if m.controlsFocus != hitAdjustMinus {
+		t.Fatalf("click should sync focus to %v, got %v", hitAdjustMinus, m.controlsFocus)
+	}
+	if got := m.clampedControlsFocus(); got != hitAdjustMinus {
+		t.Fatalf("clamped focus after click = %v, want %v", got, hitAdjustMinus)
+	}
+	// A focus belonging to the finished row clamps to pause while running,
+	// and entering finished resets it to repeat.
+	m.controlsFocus = hitDismiss
+	if got := m.clampedControlsFocus(); got != hitPause {
+		t.Fatalf("foreign focus in running should clamp to pause, got %v", got)
+	}
+	m.controlsFocus = hitCancel
+	m.applyState(protocol.StateMessage{
+		Type: protocol.TypeState, Status: "finished",
+		DurationMS: 60000, Label: "1 min", FinishSeq: 99,
+	})
+	if m.controlsFocus != hitNone {
+		t.Fatalf("entering finished should reset the stored focus, got %v", m.controlsFocus)
+	}
+	if got := m.clampedControlsFocus(); got != hitRepeat {
+		t.Fatalf("entering finished should focus repeat, got %v", got)
+	}
+	// Entering running again resets a finished-row focus to pause.
+	m.controlsFocus = hitDismiss
+	applyRunning(m)
+	if m.controlsFocus != hitNone {
+		t.Fatalf("entering running should reset the stored focus, got %v", m.controlsFocus)
+	}
+	if got := m.clampedControlsFocus(); got != hitPause {
+		t.Fatalf("entering running should focus pause, got %v", got)
+	}
+	// Entering paused resets even a focus that is valid in the same row:
+	// the clamp alone would keep cancel, the reset must clear it.
+	m.controlsFocus = hitCancel
+	m.applyState(protocol.StateMessage{
+		Type: protocol.TypeState, Status: "paused",
+		DurationMS: 300000, RemainingMS: 120000, Label: "5 min",
+	})
+	if m.controlsFocus != hitNone {
+		t.Fatalf("entering paused should reset the stored focus, got %v", m.controlsFocus)
+	}
+	if got := m.clampedControlsFocus(); got != hitPause {
+		t.Fatalf("entering paused should focus resume, got %v", got)
+	}
+	// A running-to-running snapshot keeps the focus where the user left it.
+	applyRunning(m)
+	m.controlsFocus = hitAdjustMinus
+	applyRunning(m)
+	if m.controlsFocus != hitAdjustMinus {
+		t.Fatalf("running snapshots should keep the focus, got %v", m.controlsFocus)
+	}
+}
+
+func TestFinishedButtonArrowKeys(t *testing.T) {
+	m := finishedModel(80, 24)
+	if got := m.clampedControlsFocus(); got != hitRepeat {
+		t.Fatalf("initial finished focus = %v, want repeat", got)
+	}
+	press(m, tea.KeyRight, "")
+	if got := m.clampedControlsFocus(); got != hitDismiss {
+		t.Fatalf("right arrow focus = %v, want close", got)
+	}
+	press(m, tea.KeyRight, "")
+	if got := m.clampedControlsFocus(); got != hitRepeat {
+		t.Fatalf("right arrow should wrap to repeat, got %v", got)
+	}
+	// Enter runs the focused button: repeat here.
+	press(m, tea.KeyEnter, "")
+	if m.celebrating {
+		t.Fatal("Enter on repeat should end the celebration locally")
+	}
+	if m.controlsFocus != hitRepeat {
+		t.Fatalf("Enter on repeat should sync focus, got %v", m.controlsFocus)
+	}
+
+	// Enter on close dismisses; Esc dismisses regardless of focus.
+	m = finishedModel(80, 24)
+	press(m, tea.KeyRight, "")
+	press(m, tea.KeyEnter, "")
+	if m.celebrating || m.controlsFocus != hitDismiss {
+		t.Fatalf("Enter on close should dismiss (celebrating=%v, focus=%v)", m.celebrating, m.controlsFocus)
+	}
+	m = finishedModel(80, 24)
+	press(m, tea.KeyRight, "")
+	press(m, tea.KeyLeft, "") // focus back on repeat
+	press(m, tea.KeyEscape, "")
+	if m.celebrating {
+		t.Fatal("escape should dismiss the celebration")
+	}
+	if got := m.clampedControlsFocus(); got != hitRepeat {
+		t.Fatalf("escape should dismiss without activating close, focus = %v", got)
+	}
+}
+
+func TestControlsArrowKeysCompactNoop(t *testing.T) {
+	m, _ := testModel(40, 12)
+	applyRunning(m)
+	m.controlsFocus = hitCancel
+	press(m, tea.KeyRight, "")
+	press(m, tea.KeyEnter, "")
+	if m.controlsFocus != hitCancel || m.modal == modalConfirmStop {
+		t.Fatalf("compact arrows must not move focus or activate (focus=%v, modal=%v)", m.controlsFocus, m.modal)
+	}
+
+	// In compact, Enter on the finished screen still closes, as before.
+	m = finishedModel(40, 12)
+	press(m, tea.KeyEnter, "")
+	if m.celebrating {
+		t.Fatal("compact Enter should still close the celebration")
+	}
+
+	// Compact arrows do not move the finished-row focus either.
+	m = finishedModel(40, 12)
+	m.controlsFocus = hitDismiss
+	press(m, tea.KeyRight, "")
+	press(m, tea.KeyLeft, "")
+	if m.controlsFocus != hitDismiss {
+		t.Fatalf("compact arrows must not move the finished focus, got %v", m.controlsFocus)
+	}
+}
+
+func TestTimerButtonFocusStyle(t *testing.T) {
+	m, _ := testModel(80, 24)
+	applyRunning(m)
+	press(m, tea.KeyRight, "") // focus +1 min
+	m.hits = m.hits[:0]
+	c := canvas.New(80, 24)
+	m.drawContent(c, m.layout(80, 24))
+	focused, other := false, false
+	for _, hit := range m.hits {
+		if hit.action != hitAdjustPlus && hit.action != hitPause {
+			continue
+		}
+		cell := c.At(hit.x, hit.y)
+		if hit.action == hitAdjustPlus {
+			focused = cell.HasBG && cell.BG == m.pal.Accent
+		} else {
+			other = cell.HasBG && cell.BG == m.pal.Accent
+		}
+	}
+	if !focused {
+		t.Error("the focused +1 min button should be painted with the accent background")
+	}
+	if other {
+		t.Error("the unfocused pause button should not use the accent background")
+	}
+}
+
+func TestFinishedButtonFocusStyle(t *testing.T) {
+	m := finishedModel(80, 24)
+	press(m, tea.KeyRight, "") // focus close
+	m.hits = m.hits[:0]
+	c := canvas.New(80, 24)
+	m.drawContent(c, m.layout(80, 24))
+	focused, other := false, false
+	for _, hit := range m.hits {
+		if hit.action != hitDismiss && hit.action != hitRepeat {
+			continue
+		}
+		cell := c.At(hit.x, hit.y)
+		if hit.action == hitDismiss {
+			focused = cell.HasBG && cell.BG == m.pal.Accent
+		} else {
+			other = cell.HasBG && cell.BG == m.pal.Accent
+		}
+	}
+	if !focused {
+		t.Error("the focused close button should be painted with the accent background")
+	}
+	if other {
+		t.Error("the unfocused repeat button should not use the accent background")
+	}
+}
+
 func TestApplyConfig(t *testing.T) {
 	m, _ := testModel(80, 24)
 	cfg := config.Default()

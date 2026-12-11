@@ -306,9 +306,9 @@ Rutas de config e historial vía `os.UserConfigDir`/`os.UserCacheDir`; el histor
 ### Pantallas y estados
 
 - **Idle:** cabecera `READY` con `no countdown`, dígitos fantasma `00:00`, input enfocado, chips de presets y atajos de teclas bajo los presets. Mientras escribes una duración válida, los dígitos fantasma la previsualizan.
-- **Running:** cabecera `RUNNING` con `ends at HH:MM`; dígitos grandes, barra, botones y atajos de controles bajo los botones. Sin chips (foco). Sin fila meta: el hero ya muestra el tiempo restante y no se repite bajo la barra.
+- **Running:** cabecera `RUNNING` con `ends at HH:MM`; dígitos grandes, barra, botones y atajos de controles bajo los botones. Sin chips (foco). Sin fila meta: el hero ya muestra el tiempo restante y no se repite bajo la barra. Los botones (pause, +1 min, −1 min, cancel) se recorren con `←/→` y se pulsan con `Enter`; el foco empieza en pause y un clic lo sincroniza.
 - **Paused:** como running en ámbar, cabecera `PAUSED` con `on hold` y barra atenuada, también sin fila meta (el botón anuncia `resume` y los atajos de controles anuncian `[Space] resume`).
-- **Finished / celebración:** flash + confeti + una palabra grande al azar (`TIME'S UP!`, `DONE!`, `FINISHED!`, `TIME OUT!`, `THE END!`, `BINGO!`); la cabecera muestra `TIME'S UP!` y `at HH:MM`; tras 6 s, pantalla tranquila con resumen y `r` repeat / `Enter` close. A los 10 s del finish la TUI manda `dismiss` y vuelve a idle por sí sola; si hay un modal abierto espera a que se cierre, y un `r` o un cierre manual cancelan el plazo.
+- **Finished / celebración:** flash + confeti + una palabra grande al azar (`TIME'S UP!`, `DONE!`, `FINISHED!`, `TIME OUT!`, `THE END!`, `BINGO!`); la cabecera muestra `TIME'S UP!` y `at HH:MM`; tras 6 s, pantalla tranquila con resumen, botones repeat/close recorribles con `←/→` y `Enter` para pulsar el enfocado (repeat por defecto), `r` repeat y `Esc` close. A los 10 s del finish la TUI manda `dismiss` y vuelve a idle por sí sola; si hay un modal abierto espera a que se cierre, y un `r` o un cierre manual cancelan el plazo.
 - **Gestión de presets:** lista, añadir (`a`), editar (`e`), borrar (`d` con confirmación), restore defaults (`r`), start (`Enter`), close (`Esc`). `Tab` lleva el foco a la barra de acciones; `←/→` eligen acción y `Enter` la ejecuta. Las acciones que necesitan un preset se atenúan y se saltan si la lista está vacía.
 - **Sonido:** modal `v` con on/off, lista de ocho (Chime/Marimba/Digital/Deep/Pulse/Coin/Wave/Blip, en ese orden), volumen 0–100 en pasos de 5, preview con `Space` y mute con `m`. Elegir sonido o cambiar volumen previsualiza si el sonido está activo. La hoja crece con el catálogo: su altura y las filas de volumen/hints dependen de `len(config.Sounds)`.
 - **Fondos ambientales:** `b` cicla `aurora` (el original), `stars`, `fireflies`, `rain`, `waves`, `grid` (visible como **Sunset**) y `none`, con toast y persistencia en config. La aurora es el default y conserva el polvo de 30 motas; marea lo comparte. Estrellas, luciérnagas, lluvia, Sunset y none no añaden polvo. `none` deja el fondo de la terminal visible: el canvas no pinta celdas vacías y la app nunca fija `BackgroundColor`/`ForegroundColor` (tampoco con los demás fondos), así que no altera el color por defecto ni el acrílico de la terminal; los elementos de UI y la sombra del contador mantienen sus fondos, y el flash de celebración se omite. Con `none`, por defecto el texto que flota directamente sobre la terminal (marca, versión, estado, sub-línea, etiqueta, meta, input, atajos, sub-hint, enlace de actualización, status/toast/error y compacto) se pinta sobre una banda negra ajustada al texto con una celda de margen y tinta clara del tema; el contador no lleva banda y conserva su sombra de bloque. `n` activa/desactiva las bandas y el daemon guarda `readable_text`. Con las bandas desactivadas, la TUI pregunta el color real del fondo por OSC 11 (`tea.RequestBackgroundColor`) al arrancar, al entrar en `none` y al conectar; si es claro, ese texto y el contador usan una tinta oscura derivada del tema con contraste WCAG (7:1 texto, 4.5:1 secundario, 3:1 grande/decorativo). Si el terminal no responde a OSC 11 o el fondo es oscuro, se conserva la paleta actual; con cualquier otro fondo no hay bandas ni adaptación. En compacto, `none` tampoco rellena el fondo: las bandas se ajustan a cada línea. `b` se ignora mientras hay texto en el input y en modo compacto. Los efectos leen el progreso, la pausa y los últimos 10 s, pero solo pintan fondo: el texto, el flash de celebración y el confeti no cambian.
@@ -344,15 +344,15 @@ Las pistas de la TUI usan el formato `[tecla] acción` (por ejemplo, `[Space] pa
 | Contexto | Acción |
 |---|---|
 | Idle | dígitos/`:`/`h`/`m`/`s` escriben; `Backspace` borra; `Enter` inicia; `←/→` seleccionan preset; `p` gestor; `t` tema; `v` sonido; `m` mute; `s` estadísticas; `M` mini timer; `u` busca actualizaciones; `?` ayuda; `q` salir de la TUI |
-| Running | `Space` pausa; `Esc` confirma cancelar; `+`/`-` ±1 min; `v` sonido; `m` mute; `s` estadísticas; `M` mini timer; `u` busca actualizaciones; `?` ayuda; `q` salir |
-| Paused | `Space` reanuda; `Esc` confirma cancelar; `+`/`-` ±1 min; `v` sonido; `m` mute; `s` estadísticas; `M` mini timer; `u` busca actualizaciones; `?` ayuda |
-| Finished | `Enter`/`Esc` cierran; `r` repiten; `v` sonido; `m` mute; `s` estadísticas; `M` mini timer; `u` busca actualizaciones |
+| Running | `Space` pausa; `←/→` mueven el foco entre botones; `Enter` pulsa el botón enfocado; `Esc` confirma cancelar; `+`/`-` ±1 min; `v` sonido; `m` mute; `s` estadísticas; `M` mini timer; `u` busca actualizaciones; `?` ayuda; `q` salir |
+| Paused | `Space` reanuda; `←/→` mueven el foco entre botones; `Enter` pulsa el botón enfocado; `Esc` confirma cancelar; `+`/`-` ±1 min; `v` sonido; `m` mute; `s` estadísticas; `M` mini timer; `u` busca actualizaciones; `?` ayuda |
+| Finished | `←/→` mueven el foco entre repeat/close; `Enter` pulsa el enfocado (repeat por defecto); `Esc` cierra; `r` repite; `v` sonido; `m` mute; `s` estadísticas; `M` mini timer; `u` busca actualizaciones |
 | Estadísticas | `←/→`/`Tab` sección; `1..4` directo; `t` rango; `↑/↓` `PgUp/PgDn` `Home/End` rueda scroll; el ratón sobre el heatmap selecciona un día; `Esc`/`s` cerrar |
 | Sonido | `↑/↓` sonido; `←/→` volumen ±5; `Space` preview; `m` mute; `Esc`/`Enter` cerrar |
 | Gestor | `↑/↓` mover; `Tab` acciones; `←/→` elegir acción; `Enter` iniciar (lista) o ejecutar (acción); `a` añadir; `e` editar; `d` borrar; `r` defaults; `Esc` cerrar; en formulario `Tab` campo, `Enter` guardar, `Esc` cancelar |
 | Actualización | `←/→` acción; `↑/↓` `PgUp`/`PgDn` `Home`/`End` rueda notas; `Enter` ejecutar; `g` GitHub; `Esc` cerrar. En Windows, `Tab` cambia Setup/Portable; en el port macOS congelado hay una sola acción `download for macOS` |
 
-`M` (mini timer) solo existe en Windows; en macOS el overlay no existe, así que la tecla y la fila de Help no se muestran.
+`M` (mini timer) solo existe en Windows; en macOS el overlay no existe, así que la tecla y la fila de Help no se muestran. En modo compacto no hay botones dibujados: las flechas y el `Enter` de los botones no aplican, y en finished `Enter` conserva su significado clásico de cerrar. `Space` en running/paused siempre pausa/reanuda, tenga el foco donde tenga; `Esc` en finished siempre cierra.
 
 ### Parser de duraciones
 
@@ -440,8 +440,8 @@ caiga al tema por defecto.
 1. `finish_seq` cambia → flash de fondo (~120 ms) + arranca el sonido del daemon.
 2. Ráfagas de confeti + una de seis palabras en bloques grandes (`TIME'S UP!`, `DONE!`, `FINISHED!`, `TIME OUT!`, `THE END!`, `BINGO!`), elegida al azar una vez por `finish_seq` y sin repetir la del finish anterior.
 3. ~6 s de animación; el sonido dura entre 1,7 y 4 s según el pack.
-4. Pantalla de celebración tranquila: “5 min completed”, hora, `r` repeat, `Enter` close. A los 10 s del finish la TUI manda `dismiss` y vuelve a idle por sí sola, salvo que haya un modal abierto (espera a que se cierre).
-5. `Enter`/`Esc` → idle y parar sonido; `r` → repetir la misma duración y volver al countdown.
+4. Pantalla de celebración tranquila: “5 min completed”, hora, `r` repeat, `←/→` + `Enter` sobre los botones repeat/close (repeat enfocado por defecto), `Esc` close. A los 10 s del finish la TUI manda `dismiss` y vuelve a idle por sí sola, salvo que haya un modal abierto (espera a que se cierre).
+5. `Enter` pulsa el botón enfocado (repeat por defecto) y `Esc` cierra → idle y parar sonido; `r` → repetir la misma duración y volver al countdown.
 
 ### Confeti
 
@@ -720,7 +720,7 @@ Módulo Go provisional: `tuick-tack` (local). Se puede cambiar a una ruta de Git
 1. Abrir la TUI sin daemon → se arranca solo y conecta.
 2. Iniciar 1 min; pausar/reanudar desde TUI y bandeja; ajustar ±1 min.
 3. Cerrar la TUI con el timer corriendo → el tooltip cuenta; a 0 suena el sonido elegido; icono alerta.
-4. Abrir la TUI después → pantalla de final con confeti; `r` repite; `Enter` cierra.
+4. Abrir la TUI después → pantalla de final con confeti; `r` repite; `←/→` mueven el foco entre repeat/close y `Enter` pulsa el enfocado (repeat por defecto); `Esc` cierra.
 5. Lanzar un preset desde la bandeja con la TUI cerrada → sonido y alerta.
 6. Añadir/editar/borrar preset → el submenú se actualiza; persistencia tras reiniciar.
 7. Entradas `25`, `12:30`, `90s`, `1h30m`, inválida.

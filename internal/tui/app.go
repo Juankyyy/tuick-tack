@@ -287,6 +287,10 @@ type Model struct {
 	updateErr      string
 	updateType     string
 	updateFocus    hitAction
+	// controlsFocus is the focused button of the running/paused or finished
+	// controls row. Its zero value (hitNone) means the first button of the
+	// row; clampedControlsFocus resolves it against the current row.
+	controlsFocus hitAction
 	// singleUpdate is true on macOS, where the release publishes one universal
 	// .app zip instead of the Windows Setup/Portable pair.
 	singleUpdate bool
@@ -736,6 +740,16 @@ func (m *Model) applyState(st protocol.StateMessage) {
 	m.state = st
 	m.hasState = true
 	m.snapAt = m.now()
+
+	// Entering running, paused or finished resets the controls-row focus
+	// to its first button, so a new countdown opens on pause, a pause on
+	// resume and a finish on repeat instead of resurrecting wherever the
+	// last cycle left it.
+	if prev.Status != st.Status &&
+		(st.Status == string(engine.Running) || st.Status == string(engine.Paused) ||
+			st.Status == string(engine.Finished)) {
+		m.controlsFocus = hitNone
+	}
 
 	switch {
 	case st.Status == string(engine.Finished) && st.FinishSeq != m.finishSeen:
@@ -1502,6 +1516,21 @@ func (m *Model) handleIdleKey(key tea.Key) tea.Cmd {
 func (m *Model) handleTimerKey(key tea.Key) tea.Cmd {
 	text := key.Text
 	switch {
+	case key.Code == tea.KeyLeft:
+		if !m.compact() {
+			m.moveControlsFocus(-1)
+		}
+		return nil
+	case key.Code == tea.KeyRight:
+		if !m.compact() {
+			m.moveControlsFocus(1)
+		}
+		return nil
+	case key.Code == tea.KeyEnter:
+		if !m.compact() {
+			return m.activateControlsFocus()
+		}
+		return nil
 	case key.Code == tea.KeySpace || text == " ":
 		return m.togglePause()
 	case key.Code == tea.KeyEscape:
@@ -1536,7 +1565,25 @@ func (m *Model) handleTimerKey(key tea.Key) tea.Cmd {
 func (m *Model) handleFinishedKey(key tea.Key) tea.Cmd {
 	text := key.Text
 	switch {
-	case key.Code == tea.KeyEnter || key.Code == tea.KeyEscape:
+	case key.Code == tea.KeyLeft:
+		if !m.compact() {
+			m.moveControlsFocus(-1)
+		}
+		return nil
+	case key.Code == tea.KeyRight:
+		if !m.compact() {
+			m.moveControlsFocus(1)
+		}
+		return nil
+	case key.Code == tea.KeyEnter:
+		if m.compact() {
+			// The compact view draws no buttons, so Enter keeps its
+			// original meaning there: close the celebration.
+			m.leaveFinished()
+			return m.send(protocol.ClientMessage{Type: protocol.TypeDismiss})
+		}
+		return m.activateControlsFocus()
+	case key.Code == tea.KeyEscape:
 		m.leaveFinished()
 		return m.send(protocol.ClientMessage{Type: protocol.TypeDismiss})
 	case text == "r":
@@ -1562,6 +1609,59 @@ func (m *Model) handleFinishedKey(key tea.Key) tea.Cmd {
 		return m.updateKey()
 	}
 	return nil
+}
+
+// controlsActions lists the focusable buttons of the current controls row:
+// the timer buttons while running or paused, the finished buttons once the
+// countdown is over. The view and the keyboard handler share the list.
+func (m *Model) controlsActions() []hitAction {
+	switch m.status() {
+	case engine.Running, engine.Paused:
+		return []hitAction{hitPause, hitAdjustPlus, hitAdjustMinus, hitCancel}
+	case engine.Finished:
+		return []hitAction{hitRepeat, hitDismiss}
+	}
+	return nil
+}
+
+// clampedControlsFocus resolves controlsFocus against the current row: an
+// unset or foreign focus (for example cancel carried over from a finished
+// timer) falls back to the row's first button.
+func (m *Model) clampedControlsFocus() hitAction {
+	actions := m.controlsActions()
+	if len(actions) == 0 {
+		return hitNone
+	}
+	for _, action := range actions {
+		if action == m.controlsFocus {
+			return action
+		}
+	}
+	return actions[0]
+}
+
+func (m *Model) moveControlsFocus(delta int) {
+	actions := m.controlsActions()
+	if len(actions) == 0 {
+		return
+	}
+	index := 0
+	for i, action := range actions {
+		if action == m.clampedControlsFocus() {
+			index = i
+			break
+		}
+	}
+	m.controlsFocus = actions[(index+delta+len(actions))%len(actions)]
+}
+
+// activateControlsFocus routes the keyboard through the same handler as a
+// mouse click, so both input paths behave identically.
+func (m *Model) activateControlsFocus() tea.Cmd {
+	if len(m.controlsActions()) == 0 {
+		return nil
+	}
+	return m.performHit(hitbox{action: m.clampedControlsFocus()})
 }
 
 func (m *Model) handleModalKey(key tea.Key) tea.Cmd {
@@ -1872,12 +1972,16 @@ func (m *Model) performHit(hit hitbox) tea.Cmd {
 		m.presetFocus = presetFocusList
 		m.clampPresetCursor()
 	case hitPause:
+		m.controlsFocus = hitPause
 		return m.togglePause()
 	case hitAdjustPlus:
+		m.controlsFocus = hitAdjustPlus
 		return m.adjust(60)
 	case hitAdjustMinus:
+		m.controlsFocus = hitAdjustMinus
 		return m.adjust(-60)
 	case hitCancel:
+		m.controlsFocus = hitCancel
 		m.modal = modalConfirmStop
 	case hitClose:
 		m.closeModal()
@@ -1922,9 +2026,11 @@ func (m *Model) performHit(hit hitbox) tea.Cmd {
 		m.modal = modalPresets
 		m.form.err = ""
 	case hitRepeat:
+		m.controlsFocus = hitRepeat
 		m.leaveFinished()
 		return m.send(protocol.ClientMessage{Type: protocol.TypeRestart})
 	case hitDismiss:
+		m.controlsFocus = hitDismiss
 		m.leaveFinished()
 		return m.send(protocol.ClientMessage{Type: protocol.TypeDismiss})
 	case hitSoundRow:

@@ -1027,14 +1027,14 @@ func (m *Model) drawTimerControls(c *canvas.Canvas, y, x, w int) {
 		{copy.T(copy.MinusMin), hitAdjustMinus, false},
 		{copy.T(copy.Cancel), hitCancel, false},
 	}
-	m.drawButtons(c, y, x, w, items, hitNone)
+	m.drawButtons(c, y, x, w, items, m.clampedControlsFocus())
 }
 
 func (m *Model) drawFinishedControls(c *canvas.Canvas, y, x, w int) {
 	m.drawButtons(c, y, x, w, []button{
 		{copy.T(copy.RepeatHint), hitRepeat, false},
 		{copy.T(copy.CloseHint), hitDismiss, false},
-	}, hitNone)
+	}, m.clampedControlsFocus())
 }
 
 func (m *Model) drawButtons(c *canvas.Canvas, y, x, w int, items []button, focus hitAction) {
