@@ -57,15 +57,22 @@ const (
 	// TypeSetQuickCountdown stores how terminal duration commands present the
 	// started countdown: open the TUI or stay in the background. Additive: the
 	// hello's config carries the mode pointer only when supported.
-	TypeSetQuickCountdown = "set_quick_countdown"
-	TypeSetSound          = "set_sound"
-	TypeGetState          = "get_state"
-	TypeQuitDaemon        = "quit_daemon"
+	TypeSetQuickCountdown          = "set_quick_countdown"
+	TypeSetReduceMotion            = "set_reduce_motion"
+	TypeSetCompletionNotifications = "set_completion_notifications"
+	TypeSetStartup                 = "set_startup"
+	TypeSetTUIFocus                = "set_tui_focus"
+	TypeStartup                    = "startup"
+	TypeResetWindowPlacement       = "reset_window_placement"
+	TypeWindowPlacementReset       = "window_placement_reset"
+	TypeSetSound                   = "set_sound"
+	TypeGetState                   = "get_state"
+	TypeQuitDaemon                 = "quit_daemon"
 
 	TypeSetSoundName = "set_sound_name"
 	TypeSetVolume    = "set_volume"
 	TypePreviewSound = "preview_sound"
-	TypeStopSound    = "stop_sound"
+	TypeStopSound    = "stop_sound" // Stops preview playback only.
 	TypeCheckUpdate  = "check_update"
 
 	// TypeSetWindowSize records the TUI's preferred terminal size in cells and,
@@ -140,36 +147,40 @@ const (
 // ClientMessage is the union of every TUI-to-daemon command. Fields not used
 // by a command are omitted on the wire.
 type ClientMessage struct {
-	Type         string                 `json:"type"`
-	Protocol     int                    `json:"protocol,omitempty"`
-	Seconds      int                    `json:"seconds,omitempty"`
-	Label        string                 `json:"label,omitempty"`
-	PresetID     string                 `json:"preset_id,omitempty"`
-	DeltaSeconds int                    `json:"delta_seconds,omitempty"`
-	ID           string                 `json:"id,omitempty"`
-	Name         string                 `json:"name,omitempty"`
-	SoundName    string                 `json:"sound_name,omitempty"`
-	Volume       *int                   `json:"volume,omitempty"`
-	Enabled      *bool                  `json:"enabled,omitempty"`
-	MiniTimer    *MiniTimerPatch        `json:"mini_timer,omitempty"`
-	Width        int                    `json:"width,omitempty"`
-	Height       int                    `json:"height,omitempty"`
-	Position     *config.WindowPosition `json:"position,omitempty"`
-	Force        bool                   `json:"force,omitempty"`
+	Type             string                 `json:"type"`
+	Protocol         int                    `json:"protocol,omitempty"`
+	Seconds          int                    `json:"seconds,omitempty"`
+	Label            string                 `json:"label,omitempty"`
+	PresetID         string                 `json:"preset_id,omitempty"`
+	DeltaSeconds     int                    `json:"delta_seconds,omitempty"`
+	ID               string                 `json:"id,omitempty"`
+	Name             string                 `json:"name,omitempty"`
+	SoundName        string                 `json:"sound_name,omitempty"`
+	Volume           *int                   `json:"volume,omitempty"`
+	Enabled          *bool                  `json:"enabled,omitempty"`
+	FocusSeq         uint64                 `json:"focus_seq,omitempty"`
+	MiniTimer        *MiniTimerPatch        `json:"mini_timer,omitempty"`
+	Width            int                    `json:"width,omitempty"`
+	Height           int                    `json:"height,omitempty"`
+	Position         *config.WindowPosition `json:"position,omitempty"`
+	WindowGeneration *uint64                `json:"window_generation,omitempty"`
+	Force            bool                   `json:"force,omitempty"`
 }
 
 // ConfigPayload is the shared preset, theme, background, sound and volume
 // shape.
 type ConfigPayload struct {
-	Presets        []config.Preset           `json:"presets"`
-	Theme          string                    `json:"theme"`
-	Background     string                    `json:"background"`
-	ReadableText   *bool                     `json:"readable_text,omitempty"`
-	QuickCountdown *string                   `json:"quick_countdown,omitempty"`
-	Sound          bool                      `json:"sound"`
-	SoundName      string                    `json:"sound_name"`
-	Volume         int                       `json:"volume"`
-	MiniTimer      *config.MiniTimerSettings `json:"mini_timer,omitempty"`
+	Presets                 []config.Preset           `json:"presets"`
+	Theme                   string                    `json:"theme"`
+	Background              string                    `json:"background"`
+	ReadableText            *bool                     `json:"readable_text,omitempty"`
+	QuickCountdown          *string                   `json:"quick_countdown,omitempty"`
+	ReduceMotion            *bool                     `json:"reduce_motion,omitempty"`
+	CompletionNotifications *bool                     `json:"completion_notifications,omitempty"`
+	Sound                   bool                      `json:"sound"`
+	SoundName               string                    `json:"sound_name"`
+	Volume                  int                       `json:"volume"`
+	MiniTimer               *config.MiniTimerSettings `json:"mini_timer,omitempty"`
 }
 
 // MiniTimerPatch changes only the settings the client edited.
@@ -193,6 +204,7 @@ type HelloMessage struct {
 	Config     ConfigPayload      `json:"config"`
 	Update     *UpdatePayload     `json:"update,omitempty"`
 	Window     *WindowSizePayload `json:"window,omitempty"`
+	Startup    *bool              `json:"startup,omitempty"`
 }
 
 func (HelloMessage) isServerMessage() {}
@@ -203,10 +215,30 @@ func (HelloMessage) isServerMessage() {}
 // stored), so its presence also tells the TUI that set_window_size is
 // supported. Older daemons omit the position and older TUIs ignore it.
 type WindowSizePayload struct {
-	Width    int                    `json:"width"`
-	Height   int                    `json:"height"`
-	Position *config.WindowPosition `json:"position,omitempty"`
+	Width      int                    `json:"width"`
+	Height     int                    `json:"height"`
+	Position   *config.WindowPosition `json:"position,omitempty"`
+	CanReset   bool                   `json:"can_reset,omitempty"`
+	Generation uint64                 `json:"generation,omitempty"`
 }
+
+type StartupMessage struct {
+	Type    string `json:"type"`
+	Enabled bool   `json:"enabled"`
+}
+
+func (StartupMessage) isServerMessage() {}
+
+type WindowPlacementResetMessage struct {
+	Type       string `json:"type"`
+	OK         bool   `json:"ok"`
+	Generation uint64 `json:"generation,omitempty"`
+	// Stale tells the client to discard queued placement and use Generation
+	// for future saves. It does not acknowledge the client's reset request.
+	Stale bool `json:"stale,omitempty"`
+}
+
+func (WindowPlacementResetMessage) isServerMessage() {}
 
 // StartQuickResultMessage tells the terminal command that the countdown
 // started and which presentation mode the daemon has configured.
@@ -419,8 +451,9 @@ func NewHello(appVersion string, c config.Config, upd *UpdatePayload, withWindow
 	}
 	if withWindow {
 		m.Window = &WindowSizePayload{
-			Width:  c.WindowWidth,
-			Height: c.WindowHeight,
+			Width:    c.WindowWidth,
+			Height:   c.WindowHeight,
+			CanReset: true,
 		}
 		if c.WindowPosition != nil {
 			pos := *c.WindowPosition
@@ -498,6 +531,7 @@ func NewConfigPayload(c config.Config) ConfigPayload {
 		Background:     c.Background,
 		ReadableText:   &readable,
 		QuickCountdown: &quick,
+		ReduceMotion:   &c.ReduceMotion,
 		Sound:          c.Sound,
 		SoundName:      c.SoundName,
 		Volume:         c.Volume,
@@ -505,6 +539,7 @@ func NewConfigPayload(c config.Config) ConfigPayload {
 	if runtime.GOOS == "windows" {
 		settings := c.MiniTimerSettings()
 		p.MiniTimer = &settings
+		p.CompletionNotifications = &c.CompletionNotifications
 	}
 	return p
 }
@@ -553,6 +588,18 @@ func DecodeServer(data []byte) (ServerMessage, error) {
 		return m, nil
 	case TypeConfig:
 		var m ConfigMessage
+		if err := json.Unmarshal(data, &m); err != nil {
+			return nil, err
+		}
+		return m, nil
+	case TypeStartup:
+		var m StartupMessage
+		if err := json.Unmarshal(data, &m); err != nil {
+			return nil, err
+		}
+		return m, nil
+	case TypeWindowPlacementReset:
+		var m WindowPlacementResetMessage
 		if err := json.Unmarshal(data, &m); err != nil {
 			return nil, err
 		}
@@ -631,7 +678,7 @@ func (m ClientMessage) Validate() *ErrorMessage {
 	case TypePause, TypeResume, TypeStop, TypeDismiss, TypeRestart,
 		TypePresetsRestoreDefault, TypeGetState, TypeGetStats, TypeQuitDaemon,
 		TypePreviewSound, TypeStopSound, TypeCheckUpdate,
-		TypeInstallUpdate, TypeDownloadPortable:
+		TypeInstallUpdate, TypeDownloadPortable, TypeResetWindowPlacement:
 		return nil
 	case TypeAdjust:
 		if m.DeltaSeconds == 0 || math.Abs(float64(m.DeltaSeconds)) > config.MaxSeconds {
@@ -675,6 +722,16 @@ func (m ClientMessage) Validate() *ErrorMessage {
 	case TypeSetReadableText:
 		if m.Enabled == nil {
 			return invalid(CodeInvalidCommand, "set_readable_text requires enabled")
+		}
+		return nil
+	case TypeSetReduceMotion, TypeSetCompletionNotifications, TypeSetStartup:
+		if m.Enabled == nil {
+			return invalid(CodeInvalidCommand, m.Type+" requires enabled")
+		}
+		return nil
+	case TypeSetTUIFocus:
+		if m.Enabled == nil || m.FocusSeq == 0 {
+			return invalid(CodeInvalidCommand, "set_tui_focus requires enabled and focus_seq")
 		}
 		return nil
 	case TypeToggleMiniTimer:

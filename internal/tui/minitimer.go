@@ -31,6 +31,7 @@ func (m *Model) openMiniTimer() {
 		m.showToast(copy.T(copy.MiniTimerUnsupported))
 		return
 	}
+	m.settingsChild = m.modal == modalSettings
 	m.modal = modalMiniTimer
 	m.miniTimerRow = miniTimerEnabledRow
 	m.resetMiniTimerPreview()
@@ -122,15 +123,9 @@ func (m *Model) changeMiniTimerRow() tea.Cmd {
 
 func (m *Model) drawMiniTimer(c *canvas.Canvas, base rect) {
 	r := m.modalRect(base, 54, 20)
-	m.drawOverlay(c, r, copy.T(copy.MiniTimerTitle))
+	m.drawOverlay(c, r, m.settingsPanelTitle(copy.MiniTimerTitle))
 
 	settings := m.cfg.MiniTimerSettings()
-	onOff := func(on bool) string {
-		if on {
-			return copy.T(copy.MiniTimerOn)
-		}
-		return copy.T(copy.MiniTimerOff)
-	}
 	display := copy.T(copy.MiniTimerAutomatic)
 	if settings.PrimaryOnly {
 		display = copy.T(copy.MiniTimerPrimaryOnly)
@@ -147,9 +142,9 @@ func (m *Model) drawMiniTimer(c *canvas.Canvas, base rect) {
 		label copy.Key
 		value string
 	}{
-		{copy.MiniTimerEnabled, onOff(settings.Enabled)},
+		{copy.MiniTimerEnabled, settingOnOff(settings.Enabled)},
 		{copy.MiniTimerDisplay, display},
-		{copy.MiniTimerFullscreen, onOff(settings.AllowFullscreen)},
+		{copy.MiniTimerFullscreen, settingOnOff(settings.AllowFullscreen)},
 		{copy.MiniTimerTheme, themeLabel},
 	}
 	for i, row := range rows {
@@ -160,9 +155,23 @@ func (m *Model) drawMiniTimer(c *canvas.Canvas, base rect) {
 			c.Fill(x, y, r.w-4, 1, style)
 		}
 		c.Text(x, y, copy.T(row.label), style)
-		value := fitText(row.value, r.w-25)
-		c.Text(x+r.w-4-canvas.Width(value), y, value, style)
 		m.addHit(x, y, r.w-4, 1, hitMiniTimerRow, i)
+		right := x + r.w - 4
+		valueWidth := r.w - 25
+		value := fitText(row.value, valueWidth)
+		if i == miniTimerThemeRow {
+			const stepWidth = 3
+			right -= stepWidth
+			prev := right - valueWidth - stepWidth - 2
+			// Register the step buttons after the row so their hits win.
+			m.addHit(prev, y, stepWidth, 1, hitMiniTimerThemeStep, -1)
+			m.addHit(right, y, stepWidth, 1, hitMiniTimerThemeStep, 1)
+			c.Text(prev, y, "[‹]", canvas.Fg(m.pal.Accent))
+			c.Text(right, y, "[›]", canvas.Fg(m.pal.Accent))
+			c.Text(prev+stepWidth+1+(valueWidth-canvas.Width(value))/2, y, value, style)
+		} else {
+			c.Text(right-canvas.Width(value), y, value, style)
+		}
 	}
 
 	pal := theme.Get(name)
@@ -179,7 +188,11 @@ func (m *Model) drawMiniTimer(c *canvas.Canvas, base rect) {
 		hint = copy.MiniTimerThemeHint
 	}
 	y = r.y + r.h - 2
-	bx := m.drawHelpClose(c, r, y)
+	bx := m.drawOverlayButton(c, r.x+r.w-2, y, m.settingsPanelExitLabel(copy.Close), hitClose)
+	if m.miniTimerPreview {
+		bx = m.drawOverlayButton(c, bx-2, y, copy.T(copy.Apply), hitMiniTimerThemeApply)
+		hint = copy.MiniTimerApplyHint
+	}
 	if m.toastActive() {
 		c.Text(r.x+2, y, fitText(m.toast, bx-r.x-4), canvas.Fg(m.pal.Warn))
 	} else {

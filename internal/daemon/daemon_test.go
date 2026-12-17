@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"tuick-tack/internal/config"
+	"tuick-tack/internal/engine"
 	"tuick-tack/internal/ipc"
 	"tuick-tack/internal/protocol"
 )
@@ -62,7 +63,7 @@ func TestSetWindowSizePersists(t *testing.T) {
 	}
 
 	pos := &config.WindowPosition{X: 93, Y: 100}
-	d.setWindowSize(140, 45, pos)
+	d.setWindowSize(nil, nil, 140, 45, pos)
 	got := d.Config()
 	if got.WindowWidth != 140 || got.WindowHeight != 45 {
 		t.Fatalf("window size not set: %+v", got)
@@ -82,16 +83,16 @@ func TestSetWindowSizePersists(t *testing.T) {
 	}
 
 	// A size-only update keeps the stored position.
-	d.setWindowSize(150, 50, nil)
+	d.setWindowSize(nil, nil, 150, 50, nil)
 	if got := d.Config(); got.WindowWidth != 150 || got.WindowPosition == nil ||
 		got.WindowPosition.X != 93 || got.WindowPosition.Y != 100 {
 		t.Fatalf("size-only update changed the position: %+v", got)
 	}
 
 	// Out-of-range values are ignored instead of corrupting the config.
-	d.setWindowSize(0, 45, nil)
-	d.setWindowSize(config.MaxWindowCols+1, 45, nil)
-	d.setWindowSize(150, 50, &config.WindowPosition{X: config.MinWindowPos - 1, Y: 100})
+	d.setWindowSize(nil, nil, 0, 45, nil)
+	d.setWindowSize(nil, nil, config.MaxWindowCols+1, 45, nil)
+	d.setWindowSize(nil, nil, 150, 50, &config.WindowPosition{X: config.MinWindowPos - 1, Y: 100})
 	if got := d.Config(); got.WindowWidth != 150 || got.WindowHeight != 50 ||
 		got.WindowPosition == nil || got.WindowPosition.X != 93 {
 		t.Fatalf("invalid values changed the config: %+v", got)
@@ -342,6 +343,45 @@ func TestNewSoundPlayerPreparesScaledCache(t *testing.T) {
 	}
 	if p.path != "" {
 		t.Fatalf("volume 0 should have no path, got %q", p.path)
+	}
+}
+
+func TestStopSoundCommandStopsOnlyPreview(t *testing.T) {
+	player, err := newSoundPlayer(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	playing := false
+	player.startPlayback = func(string) error {
+		playing = true
+		return nil
+	}
+	player.stopPlayback = func() {
+		playing = false
+	}
+	d := &Daemon{sound: player, cfg: config.Default(), logger: log.New(io.Discard, "", 0)}
+	startPreview := protocol.ClientMessage{Type: protocol.TypePreviewSound}
+	closePanel := protocol.ClientMessage{Type: protocol.TypeStopSound}
+
+	d.Command(nil, startPreview)
+	if !playing {
+		t.Fatal("preview did not start")
+	}
+	d.Command(nil, closePanel)
+	if playing {
+		t.Fatal("closing the sound panel did not stop the preview")
+	}
+
+	// A delayed close request can arrive after completion replaces a preview.
+	d.Command(nil, startPreview)
+	d.onFinish(engine.State{Status: engine.Finished})
+	d.Command(nil, closePanel)
+	if !playing {
+		t.Fatal("a late close request stopped the completion alarm")
+	}
+	d.stopSound()
+	if playing {
+		t.Fatal("an explicit stop did not stop the completion alarm")
 	}
 }
 

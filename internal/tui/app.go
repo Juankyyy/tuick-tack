@@ -5,6 +5,8 @@ import (
 	"math/rand"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -40,6 +42,7 @@ const (
 	modalTheme
 	modalMiniTimer
 	modalSettings
+	modalSettingsAdvanced
 	modalUpdate
 	modalStats
 )
@@ -104,7 +107,11 @@ const (
 	hitSoundMute
 	hitSoundClose
 	hitMiniTimerRow
+	hitMiniTimerThemeStep
+	hitMiniTimerThemeApply
+	hitOpenSettings
 	hitSettingsRow
+	hitResetWindowPlacement
 	hitThemeRow
 	hitThemeApply
 	hitThemeClose
@@ -195,9 +202,14 @@ type Model struct {
 	backgroundSupported bool
 	// readableSupported is true when the daemon's config carries readable_text,
 	// so set_readable_text is safe to send.
-	readableSupported       bool
-	miniTimerSupported      bool
-	quickCountdownSupported bool
+	readableSupported                bool
+	miniTimerSupported               bool
+	quickCountdownSupported          bool
+	reduceMotionSupported            bool
+	completionNotificationsSupported bool
+	startup                          *bool
+	focusSeq                         uint64
+	tuiFocused                       bool
 
 	width, height int
 	hits          []hitbox
@@ -211,6 +223,11 @@ type Model struct {
 	sizeKnown            bool
 	windowConnected      bool
 	windowSupported      bool
+	windowResetSupported bool
+	windowResetPending   bool
+	windowGeneration     uint64
+	windowWriteMu        sync.Mutex
+	windowSaveEpoch      atomic.Uint64
 	windowArmed          bool
 	windowApplyPending   bool
 	windowDirty          bool
@@ -244,6 +261,8 @@ type Model struct {
 	selected int
 
 	modal            modalKind
+	settingsCursor   setting
+	settingsChild    bool
 	presetCursor     int
 	presetScroll     int
 	presetFocus      int
@@ -361,7 +380,6 @@ func newModel(pipe string, now func() time.Time, seed int64) *Model {
 		openPath:    explorer.ShowInFolder,
 		applyWindow: func(int, int) {},
 	}
-	m.sendWindow = m.sendWindowSize
 	return m
 }
 
@@ -405,6 +423,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case windowSavedMsg:
 		m.handleWindowSaved(msg)
 		return m, nil
+	case windowResetSendFailedMsg:
+		if msg.epoch == m.windowSaveEpoch.Load() {
+			m.finishWindowReset(false)
+		}
+		return m, nil
 	case tickMsg:
 		return m, m.handleTick()
 	case connectedMsg:
@@ -438,9 +461,17 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Close()
 		return m, tea.Quit
 	case tea.KeyPressMsg:
-		return m, m.handleKey(msg)
+		cmd := m.handleKey(msg)
+		if m.quitting {
+			return m, cmd
+		}
+		return m, tea.Batch(m.reportFocus(true), cmd)
 	case tea.MouseClickMsg:
-		return m, m.handleMouse(msg)
+		return m, tea.Batch(m.reportFocus(true), m.handleMouse(msg))
+	case tea.FocusMsg:
+		return m, m.reportFocus(true)
+	case tea.BlurMsg:
+		return m, m.reportFocus(false)
 	case tea.MouseWheelMsg:
 		m.handleMouseWheel(msg)
 		return m, nil
@@ -515,9 +546,17 @@ func (m *Model) handleConnected(msg connectedMsg) tea.Cmd {
 	m.connecting = false
 	m.reconnecting = false
 	m.checkingUpdate = false
+	m.startup = msg.hello.Startup
 	m.applyConfig(protocol.ConfigMessage{ConfigPayload: msg.hello.Config})
+	if m.windowResetPending {
+		win := msg.hello.Window
+		m.finishWindowReset(win != nil && win.CanReset && win.Width == 0 && win.Height == 0 && win.Position == nil)
+	}
 	m.setUpdate(msg.hello.Update)
 	cmds := []tea.Cmd{readCmd(m.client)}
+	if m.focusSeq != 0 {
+		cmds = append(cmds, m.sendFocus())
+	}
 	if m.noneBackground() {
 		cmds = append(cmds, tea.RequestBackgroundColor)
 	}
@@ -563,6 +602,10 @@ func (m *Model) handleServerEvent(msg serverEventMsg) tea.Cmd {
 		}
 	case protocol.ConfigMessage:
 		m.applyConfig(ev)
+	case protocol.StartupMessage:
+		m.startup = &ev.Enabled
+	case protocol.WindowPlacementResetMessage:
+		m.handleWindowPlacementReset(ev)
 	case protocol.ErrorMessage:
 		switch {
 		case m.modal == modalStats:
@@ -620,15 +663,19 @@ func (m *Model) handleTick() tea.Cmd {
 		dt = 100 * time.Millisecond
 	}
 	m.lastTick = now
-	m.animTime += dt.Seconds()
+	if !m.cfg.ReduceMotion {
+		m.animTime += dt.Seconds()
+	}
 	backdropPace := 1.0
 	if m.status() == engine.Paused {
 		// Slow the ambient clock instead of scaling absolute time inside the
 		// effect: that would make the particles jump on pause and resume.
 		backdropPace = 0.25
 	}
-	m.backdropTime += dt.Seconds() * backdropPace
-	if m.dust != nil {
+	if !m.cfg.ReduceMotion {
+		m.backdropTime += dt.Seconds() * backdropPace
+	}
+	if !m.cfg.ReduceMotion && m.dust != nil {
 		m.dust.Update(dt.Seconds())
 	}
 	if m.celebrating && m.confetti != nil {
@@ -647,7 +694,7 @@ func (m *Model) handleTick() tea.Cmd {
 		autoClose = m.send(protocol.ClientMessage{Type: protocol.TypeDismiss})
 	}
 	next := 100 * time.Millisecond
-	if m.celebrating && now.Sub(m.celebrationStart) < 6*time.Second {
+	if !m.cfg.ReduceMotion && m.celebrating && now.Sub(m.celebrationStart) < 6*time.Second {
 		next = 33 * time.Millisecond
 	}
 	return tea.Batch(tickCmd(next), m.sampleWindow(), autoClose)
@@ -709,16 +756,25 @@ func (m *Model) applyConfig(cfg protocol.ConfigMessage) {
 	m.backgroundSupported = supported
 	m.readableSupported = readableSupported
 	m.quickCountdownSupported = quickCountdownSupported
-	m.miniTimerSupported = platformMiniTimer && cfg.MiniTimer != nil
-	if !quickCountdownSupported && m.modal == modalSettings {
-		m.closeModal()
+	m.reduceMotionSupported = cfg.ReduceMotion != nil
+	m.completionNotificationsSupported = cfg.CompletionNotifications != nil
+	if cfg.ReduceMotion != nil {
+		c.ReduceMotion = *cfg.ReduceMotion
 	}
+	if cfg.CompletionNotifications != nil {
+		c.CompletionNotifications = *cfg.CompletionNotifications
+	}
+	m.miniTimerSupported = platformMiniTimer && cfg.MiniTimer != nil
 	if m.miniTimerSupported {
 		c.SetMiniTimerSettings(*cfg.MiniTimer)
-	} else if m.modal == modalMiniTimer {
-		m.closeModal()
 	}
 	m.cfg = c
+	if c.ReduceMotion {
+		m.confetti = nil
+	}
+	if !m.miniTimerSupported && m.modal == modalMiniTimer {
+		m.closeModal()
+	}
 	if !m.miniTimerPreview {
 		m.miniTimerTheme = miniTimerThemeIndex(c.MiniTimerTheme)
 	}
@@ -740,7 +796,7 @@ func (m *Model) applyConfig(cfg protocol.ConfigMessage) {
 		m.presetCursor = maxInt(0, len(c.Presets)-1)
 	}
 	m.clampPresetFocus()
-	if m.form.mode == formEdit {
+	if m.modal == modalPresetForm && m.form.mode == formEdit {
 		found := false
 		for _, p := range c.Presets {
 			if p.ID == m.form.id {
@@ -785,12 +841,6 @@ func (m *Model) applyState(st protocol.StateMessage) {
 		m.celebrating = false
 		m.confetti = nil
 		m.finishAutoArmed = false
-	} else if m.modal != modalNone && m.modal != modalUpdate {
-		if m.modal == modalMiniTimer {
-			m.resetMiniTimerPreview()
-		}
-		m.modal = modalNone
-		m.form.err = ""
 	}
 
 	if !first && prev.Status == string(engine.Running) && st.Status == string(engine.Running) &&
@@ -1303,11 +1353,24 @@ func (m *Model) startCelebration(short bool) {
 	m.celebrationStart = m.now()
 	m.finishedAt = m.now()
 	if m.modal != modalUpdate {
+		switch m.modal {
+		case modalTheme:
+			m.closeThemes()
+		case modalMiniTimer:
+			m.resetMiniTimerPreview()
+		}
+		// Do not close the sound panel through closeSound here: the daemon
+		// has just started playing the completion sound.
 		m.modal = modalNone
+		m.settingsChild = false
 	}
 	m.form.err = ""
 	m.input = ""
 	m.inputErr = ""
+	if m.cfg.ReduceMotion {
+		m.confetti = nil
+		return
+	}
 	w, h := m.viewSize()
 	seed := m.seed + m.state.FinishSeq*7919
 	m.confetti = fx.NewCelebration(seed, w, h, m.pal.Confetti, short)
@@ -1439,7 +1502,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		switch text {
-		case "p", "v", "w", "s", "b", "?", ",":
+		case "p", "v", "w", "t", "s", "b", "?", ",":
 			return nil
 		}
 	} else {
@@ -1668,6 +1731,10 @@ func (m *Model) handleModalKey(key tea.Key) tea.Cmd {
 	text := key.Text
 	switch m.modal {
 	case modalHelp:
+		if text == "," {
+			m.openSettings()
+			return nil
+		}
 		if key.Code == tea.KeyEscape || key.Code == tea.KeyEnter || text == "?" {
 			m.modal = modalNone
 		}
@@ -1701,6 +1768,12 @@ func (m *Model) handleModalKey(key tea.Key) tea.Cmd {
 		return m.handleMiniTimerKey(key)
 	case modalSettings:
 		return m.handleSettingsKey(key)
+	case modalSettingsAdvanced:
+		if key.Code == tea.KeyEscape {
+			m.closeModal()
+		} else if key.Code == tea.KeyEnter || key.Code == tea.KeySpace {
+			return m.resetWindowPlacement()
+		}
 	case modalUpdate:
 		return m.handleUpdateKey(key)
 	case modalStats:
@@ -2056,8 +2129,19 @@ func (m *Model) performHit(hit hitbox) tea.Cmd {
 		if hit.index != miniTimerThemeRow {
 			return m.changeMiniTimerRow()
 		}
+	case hitMiniTimerThemeStep:
+		m.previewMiniTimerTheme(hit.index)
+	case hitMiniTimerThemeApply:
+		return m.changeMiniTimerRow()
+	case hitOpenSettings:
+		m.openSettings()
 	case hitSettingsRow:
-		return m.toggleQuickCountdown()
+		if hit.index >= 0 && hit.index < len(settingsRows) && settingOnPlatform(setting(hit.index)) {
+			m.settingsCursor = setting(hit.index)
+			return m.changeSetting(1, true)
+		}
+	case hitResetWindowPlacement:
+		return m.resetWindowPlacement()
 	case hitThemeRow:
 		if hit.index >= 0 && hit.index < len(config.Themes) {
 			m.themeCursor = hit.index
@@ -2163,15 +2247,18 @@ func (m *Model) setBackdrop(name string) {
 }
 
 func (m *Model) cycleBackground() tea.Cmd {
-	next := config.NextBackground(m.cfg.Background)
-	m.cfg.Background = next
-	m.setBackdrop(next)
-	m.showToast(copy.T(copy.ToastBackground, copy.BackgroundName(next)))
+	return m.changeBackground(config.NextBackground(m.cfg.Background))
+}
+
+func (m *Model) changeBackground(name string) tea.Cmd {
+	m.cfg.Background = name
+	m.setBackdrop(name)
+	m.showToast(copy.T(copy.ToastBackground, copy.BackgroundName(name)))
 	var cmds []tea.Cmd
 	if m.connected && m.client != nil && m.backgroundSupported {
-		cmds = append(cmds, m.send(protocol.ClientMessage{Type: protocol.TypeSetBackground, Name: next}))
+		cmds = append(cmds, m.send(protocol.ClientMessage{Type: protocol.TypeSetBackground, Name: name}))
 	}
-	if next == config.BackgroundNone {
+	if name == config.BackgroundNone {
 		// The terminal profile may have changed; refresh the light/dark stage
 		// palette when the user enters the transparent background.
 		cmds = append(cmds, tea.RequestBackgroundColor)
@@ -2197,12 +2284,13 @@ func (m *Model) toggleReadableText() tea.Cmd {
 }
 
 func (m *Model) openSound() {
+	m.settingsChild = m.modal == modalSettings
 	m.modal = modalSound
 	m.soundCursor = soundIndex(m.cfg.SoundName)
 }
 
 func (m *Model) closeSound() tea.Cmd {
-	m.modal = modalNone
+	m.leaveSettingsPanel()
 	if !m.connected {
 		return nil
 	}
@@ -2364,7 +2452,9 @@ func (m *Model) closeModal() {
 	switch m.modal {
 	case modalMiniTimer:
 		m.resetMiniTimerPreview()
-		m.modal = modalNone
+		m.leaveSettingsPanel()
+	case modalSettingsAdvanced:
+		m.modal = modalSettings
 	case modalHelp, modalConfirmStop:
 		m.modal = modalNone
 	case modalConfirmDelete, modalPresetForm:

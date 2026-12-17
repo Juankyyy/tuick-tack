@@ -5,8 +5,20 @@ import (
 
 	"tuick-tack/internal/buildinfo"
 	"tuick-tack/internal/instance"
+	"tuick-tack/internal/notify"
 	"tuick-tack/internal/termwin"
 )
+
+func init() {
+	nativeCompletionNotifier = func(pipe, label string, focusKnown bool) error {
+		if !focusKnown && TUIRunning(pipe) {
+			if target, ok := termwin.Find(buildinfo.Name); ok && windows.GetForegroundWindow() == windows.HWND(target) {
+				return nil
+			}
+		}
+		return notify.ShowCompletion(label)
+	}
+}
 
 const (
 	vkMenu        = 0x12

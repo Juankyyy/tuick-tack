@@ -143,6 +143,11 @@ const (
 	RepeatHint       = Key("hint.repeat")
 	CloseHint        = Key("hint.close")
 
+	ControlsIdleShort     = Key("controls.idle.short")
+	ControlsRunningShort  = Key("controls.running.short")
+	ControlsPausedShort   = Key("controls.paused.short")
+	ControlsFinishedShort = Key("controls.finished.short")
+
 	StatsTitle          = Key("stats.title")
 	StatsOverview       = Key("stats.overview")
 	StatsActivity       = Key("stats.activity")
@@ -237,6 +242,8 @@ const (
 	SoundCoin       = Key("sound.coin")
 	SoundWave       = Key("sound.wave")
 	SoundBlip       = Key("sound.blip")
+
+	SoundSettingsHint = Key("sound.settings.hint")
 
 	ThemeTitle = Key("theme.title")
 	ThemeHint  = Key("theme.hint")
@@ -430,34 +437,61 @@ const (
 	MiniTimerFollowTUI       = Key("minitimer.followtui")
 	MiniTimerHint            = Key("minitimer.hint")
 	MiniTimerThemeHint       = Key("minitimer.theme.hint")
+	MiniTimerApplyHint       = Key("minitimer.apply.hint")
 	MiniTimerUnsupported     = Key("minitimer.unsupported")
 	SettingsTitle            = Key("settings.title")
+	SettingsSectionTitle     = Key("settings.section.title")
+	SettingsGeneral          = Key("settings.general")
+	SettingsAppearance       = Key("settings.appearance")
+	SettingsAlerts           = Key("settings.alerts")
+	SettingsTaskbar          = Key("settings.taskbar")
+	SettingsTheme            = Key("settings.theme")
+	SettingsBackdrop         = Key("settings.backdrop")
+	SettingsReadable         = Key("settings.readable")
 	SettingsQuickCountdown   = Key("settings.quickcountdown")
 	SettingsOpenTUI          = Key("settings.open.tui")
 	SettingsBackground       = Key("settings.background")
 	SettingsOpenTUINote      = Key("settings.open.tui.note")
 	SettingsBackgroundNote   = Key("settings.background.note")
 	SettingsHint             = Key("settings.hint")
+	SettingsCloseHint        = Key("settings.close.hint")
+	SettingsUnavailable      = Key("settings.unavailable")
 	SettingsUnsupported      = Key("settings.unsupported")
-	HelpSettings             = Key("help.settings")
-	HelpNarrowSettings       = Key("help.narrow.settings")
-	QuickUsage               = Key("quick.usage")
-	QuickInvalidDuration     = Key("quick.invalid.duration")
-	QuickTimerActive         = Key("quick.timer.active")
-	QuickBusy                = Key("quick.busy")
-	QuickUnsupported         = Key("quick.unsupported")
-	QuickFailed              = Key("quick.failed")
-	QuickStarted             = Key("quick.started")
-	TrayUpdateAvailable      = Key("tray.update.available")
-	TrayUpdateTooltip        = Key("tray.update.tooltip")
-	TrayUpdateCheck          = Key("tray.update.check")
-	TrayUpdateCheckTooltip   = Key("tray.update.check.tooltip")
-	TrayUpdateChecking       = Key("tray.update.checking")
-	TrayUpdateUpToDate       = Key("tray.update.uptodate")
-	TrayUpdateFailed         = Key("tray.update.failed")
-	TrayQuit                 = Key("tray.quit")
-	TrayQuitTooltip          = Key("tray.quit.tooltip")
-	TrayCurrentTooltip       = Key("tray.current.tooltip")
+
+	SettingsStartupNote             = Key("settings.startup.note")
+	SettingsStartupFailed           = Key("settings.startup.failed")
+	SettingsReduceMotion            = Key("settings.reduce.motion")
+	SettingsMotionNote              = Key("settings.motion.note")
+	SettingsCompletionNotifications = Key("settings.completion.notifications")
+	SettingsCompletionNote          = Key("settings.completion.note")
+	SettingsAdvanced                = Key("settings.advanced")
+	SettingsAdvancedTitle           = Key("settings.advanced.title")
+	SettingsAdvancedHint            = Key("settings.advanced.hint")
+	SettingsWindowReset             = Key("settings.window.reset")
+	SettingsWindowResetNote         = Key("settings.window.reset.note")
+	SettingsWindowResetDone         = Key("settings.window.reset.done")
+	SettingsWindowResetFailed       = Key("settings.window.reset.failed")
+	NotifyCompletionTitle           = Key("notify.completion.title")
+	NotifyCompletionBody            = Key("notify.completion.body")
+
+	HelpSettings           = Key("help.settings")
+	QuickUsage             = Key("quick.usage")
+	QuickInvalidDuration   = Key("quick.invalid.duration")
+	QuickTimerActive       = Key("quick.timer.active")
+	QuickBusy              = Key("quick.busy")
+	QuickUnsupported       = Key("quick.unsupported")
+	QuickFailed            = Key("quick.failed")
+	QuickStarted           = Key("quick.started")
+	TrayUpdateAvailable    = Key("tray.update.available")
+	TrayUpdateTooltip      = Key("tray.update.tooltip")
+	TrayUpdateCheck        = Key("tray.update.check")
+	TrayUpdateCheckTooltip = Key("tray.update.check.tooltip")
+	TrayUpdateChecking     = Key("tray.update.checking")
+	TrayUpdateUpToDate     = Key("tray.update.uptodate")
+	TrayUpdateFailed       = Key("tray.update.failed")
+	TrayQuit               = Key("tray.quit")
+	TrayQuitTooltip        = Key("tray.quit.tooltip")
+	TrayCurrentTooltip     = Key("tray.current.tooltip")
 )
 
 var texts = map[Key]string{
@@ -567,10 +601,10 @@ var texts = map[Key]string{
 	NotifyFailedTitle:        "Update check failed",
 	NotifyFailedBody:         "Could not reach GitHub. Try again later.",
 
-	ControlsIdle:     "[p] presets · [t] themes · [v] sound · [s] stats · [?] help · [q] quit",
-	ControlsRunning:  "[←/→] move · [Enter] press · [Space] pause · [Esc] cancel · [v] sound",
-	ControlsPaused:   "[←/→] move · [Enter] press · [Space] resume · [Esc] cancel · [v] sound",
-	ControlsFinished: "[v] sound · [s] stats · [?] help · [q] quit",
+	ControlsIdle:     "[p] presets · [s] stats · [?] help · [q] quit",
+	ControlsRunning:  "[←/→] move · [Enter] use · [Space] pause · [Esc] cancel",
+	ControlsPaused:   "[←/→] move · [Enter] use · [Space] resume · [Esc] cancel",
+	ControlsFinished: "[s] stats · [?] help · [q] quit",
 	CompactIdle:      "[Enter] start · [←→] preset · [q] quit",
 	CompactRunning:   "[Space] pause · [Esc] cancel · [q] quit",
 	CompactPaused:    "[Space] resume · [Esc] cancel · [q] quit",
@@ -585,6 +619,11 @@ var texts = map[Key]string{
 	LabelFocus:       "Focus",
 	RepeatHint:       "repeat",
 	CloseHint:        "close",
+
+	ControlsIdleShort:     "[p] presets · [?] help",
+	ControlsRunningShort:  "[Space] pause · [?] help",
+	ControlsPausedShort:   "[Space] resume · [?] help",
+	ControlsFinishedShort: "[?] help · [q] quit",
 
 	StatsTitle:          "Statistics",
 	StatsOverview:       "overview",
@@ -681,6 +720,8 @@ var texts = map[Key]string{
 	SoundWave:       "Wave",
 	SoundBlip:       "Blip",
 
+	SoundSettingsHint: "[Space] preview · [m] mute · [Esc] back",
+
 	ThemeTitle: "Themes",
 	ThemeHint:  "↑↓ preview · Enter apply · Esc cancel",
 
@@ -737,13 +778,13 @@ var texts = map[Key]string{
 	HelpMute:              "[m] mute or unmute",
 	HelpStats:             "[s] statistics",
 	HelpUpdate:            "[u] check for updates",
-	HelpTheme:             "[t] themes",
+	HelpTheme:             "[t] themes (idle only)",
 	HelpBackground:        "[b] background",
 	HelpReadable:          "[n] readable bands",
 	HelpReadableNote:      "only with None background",
 	HelpMiniTimer:         "[M] mini timer",
 	HelpMiniTimerSettings: "[w] mini timer settings",
-	HelpSettings:          "[,] settings",
+	HelpSettings:          "[,] Settings",
 	HelpQuit:              "[q] close the TUI",
 	HelpQuitAll:           "[Shift+Q] close the TUI and daemon",
 	HelpTrayNote:          "the tray keeps running",
@@ -754,10 +795,9 @@ var texts = map[Key]string{
 	HelpNarrowRepeat:       "[r] repeat",
 	HelpNarrowPanels:       "[p] presets · [v] sound",
 	HelpNarrowPanelsMore:   "[s] stats · [u] update · [m] mute",
-	HelpNarrowDisplay:      "[t] themes · [b] background",
+	HelpNarrowDisplay:      "[t] themes (idle only) · [b] background",
 	HelpNarrowReadable:     "[n] readable bands · [M] mini timer",
 	HelpNarrowMiniTimer:    "[w] mini timer settings",
-	HelpNarrowSettings:     "[,] settings",
 	HelpNarrowQuit:         "[q] quit · [Esc] close help",
 	HelpNarrowQuitAll:      "[Shift+Q] quit everything",
 
@@ -876,32 +916,60 @@ var texts = map[Key]string{
 	MiniTimerFollowTUI:       "Follow TUI",
 	MiniTimerHint:            "[↑/↓] select  [Enter] change",
 	MiniTimerThemeHint:       "[←/→] preview  [Enter] apply",
+	MiniTimerApplyHint:       "[Enter] apply",
 	MiniTimerUnsupported:     "Mini timer settings require a newer daemon",
 	SettingsTitle:            "Settings",
+	SettingsSectionTitle:     "Settings / %s",
+	SettingsGeneral:          "GENERAL",
+	SettingsAppearance:       "APPEARANCE",
+	SettingsAlerts:           "ALERTS",
+	SettingsTaskbar:          "TASKBAR",
+	SettingsTheme:            "Theme",
+	SettingsBackdrop:         "Background",
+	SettingsReadable:         "Readable bands",
 	SettingsQuickCountdown:   "Quick countdown",
 	SettingsOpenTUI:          "Open TUI",
 	SettingsBackground:       "Run in background",
 	SettingsOpenTUINote:      "tuicktack 5m opens the TUI",
 	SettingsBackgroundNote:   "tuicktack 5m runs in the background",
-	SettingsHint:             "[←/→] change  [Esc] close",
-	SettingsUnsupported:      "Settings require a newer daemon",
-	QuickUsage:               "usage: tuicktack DURATION  (for example tuicktack 5m)",
-	QuickInvalidDuration:     "Invalid duration. Use 25, 12:30, 90s or 1h30m.",
-	QuickTimerActive:         "A countdown is already running or paused; it was left unchanged.",
-	QuickBusy:                "Tuick-Tack is busy updating; try again in a moment.",
-	QuickUnsupported:         "The running Tuick-Tack daemon does not support quick countdowns. Quit it and try again.",
-	QuickFailed:              "Could not start the countdown: %v",
-	QuickStarted:             "Started %s countdown.",
-	TrayUpdateAvailable:      "Update available: %s",
-	TrayUpdateTooltip:        "Open the release page",
-	TrayUpdateCheck:          "Check for updates",
-	TrayUpdateCheckTooltip:   "Contact GitHub for the latest release",
-	TrayUpdateChecking:       "Checking for updates…",
-	TrayUpdateUpToDate:       "Up to date (%s)",
-	TrayUpdateFailed:         "Update check failed",
-	TrayQuit:                 "Quit",
-	TrayQuitTooltip:          "Quit Tuick-Tack",
-	TrayCurrentTooltip:       "Current countdown",
+	SettingsHint:             "[↑/↓] Move  [←/→] Change  [Enter] Select",
+	SettingsCloseHint:        "[Esc] Close",
+	SettingsUnavailable:      "Unavailable",
+	SettingsUnsupported:      "Requires a newer daemon",
+
+	SettingsStartupNote:             "Starts in the tray when you sign in",
+	SettingsStartupFailed:           "Could not change Start with Windows",
+	SettingsReduceMotion:            "Reduce motion",
+	SettingsMotionNote:              "Static backdrop; no flashes or confetti",
+	SettingsCompletionNotifications: "Completion notifications",
+	SettingsCompletionNote:          "Silent toast when the TUI is unfocused",
+	SettingsAdvanced:                "Advanced",
+	SettingsAdvancedTitle:           "Settings / Appearance / Advanced",
+	SettingsAdvancedHint:            "[Enter] Reset  [Esc] Back",
+	SettingsWindowReset:             "Reset window placement",
+	SettingsWindowResetNote:         "Forgets the saved size and position.",
+	SettingsWindowResetDone:         "Window placement reset",
+	SettingsWindowResetFailed:       "Could not reset window placement",
+	NotifyCompletionTitle:           "Countdown complete",
+	NotifyCompletionBody:            "%s has finished.",
+
+	QuickUsage:             "usage: tuicktack DURATION  (for example tuicktack 5m)",
+	QuickInvalidDuration:   "Invalid duration. Use 25, 12:30, 90s or 1h30m.",
+	QuickTimerActive:       "A countdown is already running or paused; it was left unchanged.",
+	QuickBusy:              "Tuick-Tack is busy updating; try again in a moment.",
+	QuickUnsupported:       "The running Tuick-Tack daemon does not support quick countdowns. Quit it and try again.",
+	QuickFailed:            "Could not start the countdown: %v",
+	QuickStarted:           "Started %s countdown.",
+	TrayUpdateAvailable:    "Update available: %s",
+	TrayUpdateTooltip:      "Open the release page",
+	TrayUpdateCheck:        "Check for updates",
+	TrayUpdateCheckTooltip: "Contact GitHub for the latest release",
+	TrayUpdateChecking:     "Checking for updates…",
+	TrayUpdateUpToDate:     "Up to date (%s)",
+	TrayUpdateFailed:       "Update check failed",
+	TrayQuit:               "Quit",
+	TrayQuitTooltip:        "Quit Tuick-Tack",
+	TrayCurrentTooltip:     "Current countdown",
 }
 
 // HeroFinishedChoices are the big celebration words. The TUI picks one per

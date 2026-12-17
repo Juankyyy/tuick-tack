@@ -71,6 +71,53 @@ func TestHelloWindowAppliesOnce(t *testing.T) {
 	}
 }
 
+func TestWindowResetDiscardsQueuedPlacement(t *testing.T) {
+	m, _ := testModel(80, 24)
+	m.sizeKnown, m.windowArmed, m.windowSupported = true, true, true
+	m.windowDirty, m.posDirty = true, true
+	m.windowOwned = true
+	m.windowPositionFn = func() (int, int, bool) { return 25, 50, true }
+	m.sendWindow = func(int, int, *config.WindowPosition) error {
+		t.Fatal("stale placement reached the daemon after reset")
+		return nil
+	}
+	stale := windowSaveMsg{width: 80, height: 24}
+	inFlight := m.handleWindowSave(stale)
+	if inFlight == nil {
+		t.Fatal("expected a queued write")
+	}
+	m.windowResetPending = true
+	m.windowSaveEpoch.Add(1)
+	if msg := inFlight(); msg != nil {
+		t.Fatalf("stale queued write returned %#v", msg)
+	}
+	m.finishWindowReset(true)
+	if m.handleWindowSave(stale) != nil {
+		t.Fatal("stale debounce survived reset")
+	}
+	m.handleWindowSize(80, 24)
+	m.flushWindow()
+	if m.windowDirty || m.posDirty || m.windowSavedW != 0 || m.windowHasPos {
+		t.Fatal("reset placement was restored without a move or resize")
+	}
+	if m.handleWindowSize(81, 24) == nil {
+		t.Fatal("a new resize should be saved")
+	}
+	queuedAfterReconnect := m.handleWindowSave(windowSaveMsg{width: 81, height: 24, epoch: m.windowSaveEpoch.Load()})
+	if queuedAfterReconnect == nil {
+		t.Fatal("expected a pending save from the reconnected window")
+	}
+	m.handleWindowPlacementReset(protocol.WindowPlacementResetMessage{
+		Type: protocol.TypeWindowPlacementReset, OK: true, Stale: true, Generation: 2,
+	})
+	if queuedAfterReconnect() != nil || m.windowGeneration != 2 || m.windowDirty {
+		t.Fatal("resync did not discard queued placement and record the new generation")
+	}
+	if m.handleWindowSize(82, 24) == nil {
+		t.Fatal("a subsequent resize should still be saved after resync")
+	}
+}
+
 func TestHelloBeforeStartupDefersApply(t *testing.T) {
 	m, _ := testModel(80, 24)
 	m.sizeKnown = false

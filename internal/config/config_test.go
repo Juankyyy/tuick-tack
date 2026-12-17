@@ -284,13 +284,15 @@ func TestLoadMigratesV1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `"version": 10`) ||
+	if !strings.Contains(string(data), `"version": 11`) ||
 		!strings.Contains(string(data), `"background": "aurora"`) ||
 		!strings.Contains(string(data), `"readable_text": true`) ||
 		!strings.Contains(string(data), `"quick_countdown": "open_tui"`) ||
+		!strings.Contains(string(data), `"reduce_motion": false`) ||
+		!strings.Contains(string(data), `"completion_notifications": false`) ||
 		!strings.Contains(string(data), `"mini_timer": true`) ||
 		!strings.Contains(string(data), `"sound_name": "digital"`) {
-		t.Fatalf("migrated file not written as v10: %s", data)
+		t.Fatalf("migrated file not written as v11: %s", data)
 	}
 }
 

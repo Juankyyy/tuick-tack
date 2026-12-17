@@ -18,7 +18,7 @@ import (
 
 const (
 	// Version is the schema version understood by this build.
-	Version = 10
+	Version = 11
 	// MaxPresets is the maximum number of stored presets.
 	MaxPresets = 16
 	// MinSeconds and MaxSeconds bound a preset or countdown.
@@ -173,22 +173,24 @@ type MiniTimerSettings struct {
 
 // Config is the on-disk configuration.
 type Config struct {
-	Version              int             `json:"version"`
-	Theme                string          `json:"theme"`
-	Background           string          `json:"background"`
-	ReadableText         bool            `json:"readable_text"`
-	QuickCountdown       string          `json:"quick_countdown"`
-	MiniTimer            bool            `json:"mini_timer"`
-	MiniTimerPrimaryOnly bool            `json:"mini_timer_primary_only,omitempty"`
-	MiniTimerFullscreen  bool            `json:"mini_timer_fullscreen,omitempty"`
-	MiniTimerTheme       string          `json:"mini_timer_theme,omitempty"`
-	Sound                bool            `json:"sound"`
-	SoundName            string          `json:"sound_name"`
-	Volume               int             `json:"volume"`
-	WindowWidth          int             `json:"window_width,omitempty"`
-	WindowHeight         int             `json:"window_height,omitempty"`
-	WindowPosition       *WindowPosition `json:"window_position,omitempty"`
-	Presets              []Preset        `json:"presets"`
+	Version                 int             `json:"version"`
+	Theme                   string          `json:"theme"`
+	Background              string          `json:"background"`
+	ReadableText            bool            `json:"readable_text"`
+	QuickCountdown          string          `json:"quick_countdown"`
+	ReduceMotion            bool            `json:"reduce_motion"`
+	CompletionNotifications bool            `json:"completion_notifications"`
+	MiniTimer               bool            `json:"mini_timer"`
+	MiniTimerPrimaryOnly    bool            `json:"mini_timer_primary_only,omitempty"`
+	MiniTimerFullscreen     bool            `json:"mini_timer_fullscreen,omitempty"`
+	MiniTimerTheme          string          `json:"mini_timer_theme,omitempty"`
+	Sound                   bool            `json:"sound"`
+	SoundName               string          `json:"sound_name"`
+	Volume                  int             `json:"volume"`
+	WindowWidth             int             `json:"window_width,omitempty"`
+	WindowHeight            int             `json:"window_height,omitempty"`
+	WindowPosition          *WindowPosition `json:"window_position,omitempty"`
+	Presets                 []Preset        `json:"presets"`
 }
 
 // MiniTimerSettings returns the active Windows overlay preferences.
@@ -351,7 +353,8 @@ func ValidPresetID(id string) bool {
 // Version 9 adds overlay options. Their zero values are automatic display,
 // fullscreen off and the TUI theme; the existing mini_timer switch is retained.
 // Version 10 adds the terminal duration command presentation, which opens the
-// TUI by default.
+// TUI by default. Version 11 adds reduced motion and completion notifications,
+// both disabled by default to preserve the existing behavior.
 func Migrate(c Config) (Config, bool) {
 	if c.Version >= Version {
 		return c, false
@@ -384,6 +387,10 @@ func Migrate(c Config) (Config, bool) {
 	}
 	if c.Version < 10 {
 		c.QuickCountdown = DefaultQuickCountdown
+	}
+	if c.Version < 11 {
+		c.ReduceMotion = false
+		c.CompletionNotifications = false
 	}
 	c.Version = Version
 	return c, true

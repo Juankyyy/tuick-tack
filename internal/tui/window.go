@@ -9,6 +9,7 @@ import (
 
 	"tuick-tack/internal/config"
 	"tuick-tack/internal/protocol"
+	"tuick-tack/internal/tui/copy"
 )
 
 const (
@@ -32,13 +33,17 @@ type windowSaveMsg struct {
 	width, height int
 	x, y          int
 	hasPos        bool
+	epoch         uint64
 }
 
 type windowSavedMsg struct {
 	width, height int
 	pos           *config.WindowPosition
 	err           error
+	epoch         uint64
 }
+
+type windowResetSendFailedMsg struct{ epoch uint64 }
 
 // handleWindowSize records a terminal resize and decides whether it is a real
 // user change worth persisting. The size the terminal reports at startup, and
@@ -53,6 +58,9 @@ func (m *Model) handleWindowSize(w, h int) tea.Cmd {
 	}
 	if m.confetti != nil {
 		m.confetti.Resize(w, h)
+	}
+	if m.windowResetPending {
+		return nil
 	}
 
 	// Reassert the position once after the terminal applied the stored size:
@@ -94,6 +102,9 @@ func (m *Model) handleWindowSize(w, h int) tea.Cmd {
 		m.windowArmed = true
 		return nil
 	}
+	if !first && w == prevW && h == prevH {
+		return nil
+	}
 	if m.windowMaximized() {
 		// The maximized grid is not a placement: saving it would reopen a huge
 		// normal window.
@@ -115,6 +126,14 @@ func (m *Model) handleWindowSize(w, h int) tea.Cmd {
 // size or position: the user may have moved the window while the daemon was
 // away.
 func (m *Model) noteHelloWindow(win *protocol.WindowSizePayload) tea.Cmd {
+	m.windowResetSupported = win != nil && win.CanReset
+	if win != nil {
+		if m.windowConnected && win.CanReset && win.Generation > m.windowGeneration {
+			m.windowSaveEpoch.Add(1)
+			m.clearLocalWindowPlacement()
+		}
+		m.windowGeneration = win.Generation
+	}
 	if !m.windowConnected {
 		m.windowConnected = true
 		m.windowSupported = win != nil
@@ -234,7 +253,7 @@ func (m *Model) windowMaximized() bool {
 // sampleWindow records a user move after the debounce interval. It runs from
 // the existing tick, so it adds no timer.
 func (m *Model) sampleWindow() tea.Cmd {
-	if !m.windowOwned || m.windowPositionFn == nil {
+	if m.windowResetPending || !m.windowOwned || m.windowPositionFn == nil {
 		return nil
 	}
 	now := m.now()
@@ -309,15 +328,16 @@ func (m *Model) scheduleWindowSave() tea.Cmd {
 	width, height := m.width, m.height
 	x, y := m.windowX, m.windowY
 	hasPos := m.windowHasPos && m.posValid
+	epoch := m.windowSaveEpoch.Load()
 	return tea.Tick(windowSaveDelay, func(time.Time) tea.Msg {
-		return windowSaveMsg{width: width, height: height, x: x, y: y, hasPos: hasPos}
+		return windowSaveMsg{width: width, height: height, x: x, y: y, hasPos: hasPos, epoch: epoch}
 	})
 }
 
 // handleWindowSave persists the placement once the debounce expires. A newer
 // resize or move replaces the pending value, so stale timers do nothing.
 func (m *Model) handleWindowSave(msg windowSaveMsg) tea.Cmd {
-	if !m.connected || !m.windowSupported || m.windowMaximized() {
+	if m.windowResetPending || msg.epoch != m.windowSaveEpoch.Load() || !m.connected || !m.windowSupported || m.windowMaximized() {
 		return nil
 	}
 	if msg.width != m.width || msg.height != m.height {
@@ -331,14 +351,19 @@ func (m *Model) handleWindowSave(msg windowSaveMsg) tea.Cmd {
 	if msg.hasPos {
 		pos = &config.WindowPosition{X: msg.x, Y: msg.y}
 	}
-	send := m.sendWindow
+	send := m.windowSender()
 	return func() tea.Msg {
-		return windowSavedMsg{width: width, height: height, pos: pos, err: send(width, height, pos)}
+		m.windowWriteMu.Lock()
+		defer m.windowWriteMu.Unlock()
+		if msg.epoch != m.windowSaveEpoch.Load() {
+			return nil
+		}
+		return windowSavedMsg{width: width, height: height, pos: pos, err: send(width, height, pos), epoch: msg.epoch}
 	}
 }
 
 func (m *Model) handleWindowSaved(msg windowSavedMsg) {
-	if msg.err != nil {
+	if msg.err != nil || msg.epoch != m.windowSaveEpoch.Load() {
 		return
 	}
 	m.windowSavedW, m.windowSavedH = msg.width, msg.height
@@ -359,7 +384,7 @@ func (m *Model) handleWindowSaved(msg windowSavedMsg) {
 // flushWindow makes a last synchronous attempt to keep the placement when the
 // TUI exits before the debounce fired.
 func (m *Model) flushWindow() {
-	if !m.connected || !m.windowSupported || !m.sizeKnown || m.windowMaximized() {
+	if m.windowResetPending || !m.connected || !m.windowSupported || !m.sizeKnown || m.windowMaximized() {
 		return
 	}
 	settling := !m.posSettleUntil.IsZero() && m.now().Before(m.posSettleUntil)
@@ -398,7 +423,10 @@ func (m *Model) flushWindow() {
 	if m.windowHasPos && m.windowOwned && m.posValid && !settling {
 		pos = &config.WindowPosition{X: m.windowX, Y: m.windowY}
 	}
-	if err := m.sendWindow(m.width, m.height, pos); err != nil {
+	m.windowWriteMu.Lock()
+	err := m.windowSender()(m.width, m.height, pos)
+	m.windowWriteMu.Unlock()
+	if err != nil {
 		return
 	}
 	m.windowSavedW, m.windowSavedH = m.width, m.height
@@ -410,16 +438,89 @@ func (m *Model) flushWindow() {
 	m.posDirty = false
 }
 
-func (m *Model) sendWindowSize(w, h int, pos *config.WindowPosition) error {
-	if !m.connected || m.client == nil {
+func (m *Model) resetWindowPlacement() tea.Cmd {
+	if !m.connected || m.client == nil || !m.windowResetSupported || m.windowResetPending {
 		return nil
 	}
-	return m.client.Send(protocol.ClientMessage{
-		Type:     protocol.TypeSetWindowSize,
-		Width:    w,
-		Height:   h,
-		Position: pos,
-	})
+	m.windowResetPending = true
+	epoch := m.windowSaveEpoch.Add(1)
+	client := m.client
+	return func() tea.Msg {
+		// Finish any write already on the wire; older queued saves cannot
+		// follow the reset and recreate the placement.
+		m.windowWriteMu.Lock()
+		defer m.windowWriteMu.Unlock()
+		if err := client.Send(protocol.ClientMessage{Type: protocol.TypeResetWindowPlacement}); err != nil {
+			return windowResetSendFailedMsg{epoch: epoch}
+		}
+		return nil
+	}
+}
+
+func (m *Model) finishWindowReset(ok bool) {
+	if !m.windowResetPending {
+		return
+	}
+	m.windowResetPending = false
+	if !ok {
+		m.showToast(copy.T(copy.SettingsWindowResetFailed))
+		return
+	}
+	m.clearLocalWindowPlacement()
+	m.showToast(copy.T(copy.SettingsWindowResetDone))
+}
+
+func (m *Model) handleWindowPlacementReset(msg protocol.WindowPlacementResetMessage) {
+	if msg.Generation > m.windowGeneration {
+		m.windowGeneration = msg.Generation
+		if msg.Stale {
+			if !m.windowResetPending {
+				m.windowSaveEpoch.Add(1)
+			}
+			m.clearLocalWindowPlacement()
+		}
+	}
+	if !msg.Stale {
+		m.finishWindowReset(msg.OK)
+	}
+}
+
+func (m *Model) clearLocalWindowPlacement() {
+	m.windowSavedW, m.windowSavedH = 0, 0
+	m.windowDirty, m.windowChangedOffline = false, false
+	m.windowApplyPending, m.windowClearPending = false, false
+	m.posApplyPending, m.posReapply = false, false
+	m.posSettleUntil = time.Time{}
+	m.posKnown, m.posDirty, m.windowHasPos = false, false, false
+	m.posArmed, m.posValid = false, false
+	if m.windowOwned && m.windowPositionFn != nil && !m.windowMaximized() {
+		m.windowX, m.windowY, m.posValid = m.windowPositionFn()
+		m.posArmed = m.posValid
+	}
+}
+
+func (m *Model) windowSender() func(int, int, *config.WindowPosition) error {
+	if m.sendWindow != nil {
+		return m.sendWindow
+	}
+	client := m.client
+	var generation *uint64
+	if m.windowResetSupported {
+		current := m.windowGeneration
+		generation = &current
+	}
+	return func(w, h int, pos *config.WindowPosition) error {
+		if client == nil {
+			return nil
+		}
+		return client.Send(protocol.ClientMessage{
+			Type:             protocol.TypeSetWindowSize,
+			Width:            w,
+			Height:           h,
+			Position:         pos,
+			WindowGeneration: generation,
+		})
+	}
 }
 
 // resizeSequence is the xterm window manipulation sequence that asks the

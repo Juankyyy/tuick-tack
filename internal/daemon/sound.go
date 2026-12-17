@@ -33,11 +33,14 @@ var soundAssets = map[string][]byte{
 // cache and plays it with the platform player. Failures are non-fatal: the
 // countdown still finishes and the tray alerts visually.
 type soundPlayer struct {
-	mu       sync.Mutex
-	cacheDir string
-	name     string
-	volume   int
-	path     string
+	mu            sync.Mutex
+	cacheDir      string
+	name          string
+	volume        int
+	path          string
+	previewing    bool
+	startPlayback func(string) error
+	stopPlayback  func()
 }
 
 // newSoundPlayer returns a player rooted at the per-user cache directory. The
@@ -50,7 +53,11 @@ func newSoundPlayer(cacheDir string) (*soundPlayer, error) {
 	// Remove the pre-v2 chime so upgrades do not leave a stale 350 KB file
 	// behind. The file lives in our own per-user cache directory.
 	_ = os.Remove(filepath.Join(cacheDir, "chime.wav"))
-	return &soundPlayer{cacheDir: filepath.Join(cacheDir, "sounds")}, nil
+	return &soundPlayer{
+		cacheDir:      filepath.Join(cacheDir, "sounds"),
+		startPlayback: playFile,
+		stopPlayback:  stopPlayback,
+	}, nil
 }
 
 // Prepare makes sure the scaled WAV for name and volume is in the cache. A
@@ -64,9 +71,17 @@ func (p *soundPlayer) Prepare(name string, volume int) error {
 	return p.prepareLocked(name, volume)
 }
 
-// Play starts the selected sound asynchronously. It prepares the file on
-// demand if the config changed.
+// Play starts the completion alarm asynchronously.
 func (p *soundPlayer) Play(name string, volume int) error {
+	return p.play(name, volume, false)
+}
+
+// PlayPreview starts a sound that can be stopped independently of the alarm.
+func (p *soundPlayer) PlayPreview(name string, volume int) error {
+	return p.play(name, volume, true)
+}
+
+func (p *soundPlayer) play(name string, volume int, preview bool) error {
 	if p == nil {
 		return errors.New("sound is not available")
 	}
@@ -76,10 +91,29 @@ func (p *soundPlayer) Play(name string, volume int) error {
 		return err
 	}
 	if p.path == "" {
-		p.stopLocked()
+		if !preview || p.previewing {
+			p.stopLocked()
+		}
 		return nil
 	}
-	return playFile(p.path)
+	if err := p.startPlayback(p.path); err != nil {
+		return err
+	}
+	p.previewing = preview
+	return nil
+}
+
+// StopPreview silences a preview without cutting off a completion alarm that
+// may have replaced it since the TUI sent the stop request.
+func (p *soundPlayer) StopPreview() {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.previewing {
+		p.stopLocked()
+	}
 }
 
 // Stop silences a sound that is still playing.
@@ -93,7 +127,10 @@ func (p *soundPlayer) Stop() {
 }
 
 func (p *soundPlayer) stopLocked() {
-	stopPlayback()
+	p.previewing = false
+	if p.stopPlayback != nil {
+		p.stopPlayback()
+	}
 }
 
 func (p *soundPlayer) prepareLocked(name string, volume int) error {

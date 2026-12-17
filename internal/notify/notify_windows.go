@@ -1,5 +1,5 @@
-// Package notify shows a native notification for the result of a manual
-// release check: a Windows toast or a macOS Notification Center banner.
+// Package notify shows native notifications for manual release checks
+// and, on Windows, optional countdown completion toasts.
 package notify
 
 import (
@@ -9,6 +9,7 @@ import (
 	"github.com/mtunjic/winrt-toast"
 
 	"tuick-tack/internal/buildinfo"
+	"tuick-tack/internal/tui/copy"
 )
 
 // AppID is the per-user identity Windows shows above the toast. Registering it
@@ -24,10 +25,22 @@ var (
 // Show displays one toast. launch, when set, is opened when the body is
 // clicked. The title and message are already localized by the caller.
 func Show(title, message, launch string) error {
+	return push(notification(title, message, launch))
+}
+
+// ShowCompletion displays a silent toast. Countdown audio is controlled
+// independently by the daemon's Sound setting.
+func ShowCompletion(label string) error {
+	n := notification(copy.T(copy.NotifyCompletionTitle), copy.T(copy.NotifyCompletionBody, label), "")
+	n.Audio = toast.AudioSilent
+	return push(n)
+}
+
+func push(n toast.Notification) error {
 	if err := register(); err != nil {
 		return err
 	}
-	if err := toast.Push(notification(title, message, launch)); err != nil {
+	if err := toast.Push(n); err != nil {
 		return fmt.Errorf("notify: %w", err)
 	}
 	return nil

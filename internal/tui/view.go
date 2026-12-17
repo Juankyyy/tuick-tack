@@ -77,7 +77,7 @@ func (m *Model) View() tea.View {
 		m.drawCompact(c, w, h)
 	} else {
 		m.drawBackdrop(c, w, h)
-		if m.showDust() {
+		if !m.cfg.ReduceMotion && m.showDust() {
 			m.dust.Draw(c, theme.Lerp(m.pal.BG, m.pal.Muted, 0.55))
 		}
 		if m.celebrating && m.confetti != nil {
@@ -94,6 +94,7 @@ func (m *Model) View() tea.View {
 	v := tea.NewView(c.Render())
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeAllMotion
+	v.ReportFocus = platformMiniTimer
 	v.WindowTitle = buildinfo.Name
 	return v
 }
@@ -221,6 +222,10 @@ func (m *Model) drawBackdrop(c *canvas.Canvas, w, h int) {
 		m.backdrop = fx.NewBackdrop(config.DefaultBackground, m.seed, w, h)
 	}
 	m.backdrop.Resize(w, h)
+	if m.cfg.ReduceMotion {
+		m.backdrop.Draw(c, m.pal, 0, fx.State{})
+		return
+	}
 	m.backdrop.Draw(c, m.pal, m.backdropTime, fx.State{
 		Progress:    m.progress(),
 		Paused:      m.status() == engine.Paused,
@@ -302,15 +307,17 @@ func (m *Model) drawContent(c *canvas.Canvas, l viewLayout) {
 			m.drawTimerControls(c, l.controlsY, l.x, l.w)
 		}
 		hint := copy.T(copy.ControlsRunning)
+		short := copy.T(copy.ControlsRunningShort)
 		if m.status() == engine.Paused {
 			hint = copy.T(copy.ControlsPaused)
+			short = copy.T(copy.ControlsPausedShort)
 		}
-		m.drawCenteredBand(c, l.hintY, hint, hintStyle, l.x, l.w)
+		m.drawMainHints(c, l, hintStyle, hint, short)
 	case engine.Finished:
 		if l.controlsY > l.metaY {
 			m.drawFinishedControls(c, l.controlsY, l.x, l.w)
 		}
-		m.drawCenteredBand(c, l.hintY, copy.T(copy.ControlsFinished), hintStyle, l.x, l.w)
+		m.drawMainHints(c, l, hintStyle, copy.T(copy.ControlsFinished), copy.T(copy.ControlsFinishedShort))
 	default:
 		if l.inputY > l.metaY {
 			m.drawInput(c, l.inputY, l.x, l.w)
@@ -321,7 +328,7 @@ func (m *Model) drawContent(c *canvas.Canvas, l viewLayout) {
 		} else if l.chipsY > l.labelY {
 			m.drawChips(c, l.chipsY, l.x, l.w)
 		}
-		m.drawCenteredBand(c, l.hintY, copy.T(copy.ControlsIdle), hintStyle, l.x, l.w)
+		m.drawMainHints(c, l, hintStyle, copy.T(copy.ControlsIdle), copy.T(copy.ControlsIdleShort))
 	}
 
 	// Secondary hint, quieter than the key line above it and below it on screen.
@@ -349,6 +356,22 @@ func (m *Model) drawContent(c *canvas.Canvas, l viewLayout) {
 		col := m.stageColor(m.pal.Warn, m.pal.Warn, stageAccentContrast)
 		m.drawCenteredBand(c, l.statusY, m.toast, canvas.Fg(col), l.x, l.w)
 	}
+}
+
+func (m *Model) drawMainHints(c *canvas.Canvas, l viewLayout, style canvas.Style, hint, short string) {
+	settings := copy.T(copy.HelpSettings)
+	text := hint + " · " + settings
+	if canvas.Width(text) > l.w {
+		text = short + " · " + settings
+	}
+	if canvas.Width(text) > l.w {
+		text = settings
+	}
+	m.drawCenteredBand(c, l.hintY, text, style, l.x, l.w)
+	x := l.x + (l.w-canvas.Width(text))/2 + canvas.Width(text) - canvas.Width(settings)
+	col := m.stageColor(m.pal.Accent, m.pal.Text, stageAccentContrast)
+	c.Text(x, l.hintY, settings, canvas.Style{FG: col, HasFG: true, Bold: true})
+	m.addHit(x, l.hintY, canvas.Width(settings), 1, hitOpenSettings, 0)
 }
 
 // drawCompact is the plain-text fallback used below the supported minimum: a
@@ -717,7 +740,7 @@ func (m *Model) drawHero(c *canvas.Canvas, y, x, w int) {
 	}
 	top, bottom := m.heroColors(ghost)
 	hideColon := false
-	if m.status() != engine.Paused && m.status() != engine.Finished {
+	if !m.cfg.ReduceMotion && m.status() != engine.Paused && m.status() != engine.Finished {
 		hideColon = (m.now().UnixMilli()/500)%2 == 1
 	}
 	shadow := theme.Scale(m.pal.BG, 0.5)
@@ -760,6 +783,9 @@ func (m *Model) heroColors(ghost bool) (canvasColor, canvasColor) {
 		return warn, danger
 	default:
 		if m.remaining() <= 10*time.Second && m.remaining() > 0 {
+			if m.cfg.ReduceMotion {
+				return warn, danger
+			}
 			phase := float64(m.now().UnixMilli()) / 220
 			return theme.Pulse(warn, danger, phase), theme.Pulse(danger, accent2, phase+1.2)
 		}
@@ -825,6 +851,8 @@ func (m *Model) drawProgress(c *canvas.Canvas, y, x, w int) {
 		switch {
 		case paused:
 			col = theme.Lerp(m.pal.Warn, m.pal.BG, 0.30)
+		case pulse && m.cfg.ReduceMotion:
+			col = theme.Lerp(m.pal.Warn, m.pal.Danger, t)
 		case pulse:
 			phase := float64(m.now().UnixMilli())/260 + t*2
 			col = theme.Pulse(m.pal.Warn, m.pal.Danger, phase)
@@ -1097,6 +1125,8 @@ func (m *Model) drawModal(c *canvas.Canvas, base rect) {
 		m.drawMiniTimer(c, base)
 	case modalSettings:
 		m.drawSettings(c, base)
+	case modalSettingsAdvanced:
+		m.drawSettingsAdvanced(c, base)
 	case modalUpdate:
 		m.drawUpdate(c, base)
 	case modalStats:
@@ -1160,6 +1190,7 @@ var helpColumns = [2][]helpLine{
 	},
 	{
 		{helpLineHeading, copy.HelpSectionPanels},
+		{helpLineRow, copy.HelpSettings},
 		{helpLineRow, copy.HelpPresets},
 		{helpLineRow, copy.HelpSound},
 		{helpLineRow, copy.HelpMute},
@@ -1171,7 +1202,6 @@ var helpColumns = [2][]helpLine{
 		{helpLineRow, copy.HelpBackground},
 		{helpLineRow, copy.HelpReadable},
 		{helpLineSubNote, copy.HelpReadableNote},
-		{helpLineRow, copy.HelpSettings},
 	},
 }
 
@@ -1191,12 +1221,12 @@ var helpNarrow = []helpLine{
 	{helpLineHint, copy.HelpNarrowCancelAdjust},
 	{helpLineHint, copy.HelpNarrowRepeat},
 	{helpLineHeading, copy.HelpSectionPanels},
+	{helpLineHint, copy.HelpSettings},
 	{helpLineHint, copy.HelpNarrowPanels},
 	{helpLineHint, copy.HelpNarrowPanelsMore},
 	{helpLineHeading, copy.HelpSectionDisplay},
 	{helpLineHint, copy.HelpNarrowDisplay},
 	{helpLineHint, copy.HelpNarrowReadable},
-	{helpLineHint, copy.HelpNarrowSettings},
 	{helpLineHint, copy.HelpNarrowQuit},
 	{helpLineHint, copy.HelpNarrowQuitAll},
 }
@@ -1258,6 +1288,9 @@ func (m *Model) drawHelpNarrow(c *canvas.Canvas, base rect) {
 			c.Text(x, y, fitText(text, limit), canvas.Style{FG: m.pal.Muted, HasFG: true, Bold: true})
 		} else {
 			m.drawHelpHint(c, x, y, limit, text)
+			if line.text == copy.HelpSettings {
+				m.addHit(x, y, canvas.Width(text), 1, hitOpenSettings, 0)
+			}
 		}
 		y++
 		if platformMiniTimer && line.text == copy.HelpNarrowReadable {
@@ -1280,6 +1313,9 @@ func (m *Model) drawHelpLine(c *canvas.Canvas, line helpLine, x, descX, y, limit
 		}
 		c.Text(x, y, key, canvas.Style{FG: m.pal.Accent, HasFG: true, Bold: true})
 		c.Text(descX, y, fitText(desc, limit), canvas.Style{FG: m.pal.Text, HasFG: true})
+		if line.text == copy.HelpSettings {
+			m.addHit(x, y, descX-x+canvas.Width(desc), 1, hitOpenSettings, 0)
+		}
 	case helpLineNote:
 		c.Text(x, y, fitText(copy.T(line.text), descX+limit-x), canvas.Fg(m.pal.Muted))
 	case helpLineSubNote:
@@ -1323,13 +1359,17 @@ func splitHelpKey(s string) (key, desc string) {
 // drawHelpClose paints the close button and returns its left column so the
 // footer hint can stop before it.
 func (m *Model) drawHelpClose(c *canvas.Canvas, r rect, by int) int {
-	bw := canvas.Width(copy.T(copy.Close)) + 4
-	bx := r.x + r.w - 2 - bw
+	return m.drawOverlayButton(c, r.x+r.w-2, by, copy.T(copy.Close), hitClose)
+}
+
+func (m *Model) drawOverlayButton(c *canvas.Canvas, right, by int, label string, action hitAction) int {
+	bw := canvas.Width(label) + 4
+	bx := right - bw
 	c.Fill(bx, by, bw, 1, canvas.Full(m.pal.Accent, theme.Lerp(m.pal.Panel, m.pal.Accent, 0.18)))
 	c.Set(bx, by, '[', canvas.Fg(m.pal.Muted))
 	c.Set(bx+bw-1, by, ']', canvas.Fg(m.pal.Muted))
-	c.Text(bx+2, by, copy.T(copy.Close), canvas.Style{FG: m.pal.Accent, HasFG: true, Bold: true})
-	m.addHit(bx, by, bw, 1, hitClose, 0)
+	c.Text(bx+2, by, label, canvas.Style{FG: m.pal.Accent, HasFG: true, Bold: true})
+	m.addHit(bx, by, bw, 1, action, 0)
 	return bx
 }
 
@@ -1426,7 +1466,7 @@ func (m *Model) drawSound(c *canvas.Canvas, base rect) {
 	// squeezed the volume row against an eight-entry list.
 	n := len(config.Sounds)
 	r := m.modalRect(base, 62, n+12)
-	m.drawOverlay(c, r, copy.T(copy.SoundTitle))
+	m.drawOverlay(c, r, m.settingsPanelTitle(copy.SoundTitle))
 	leftX := r.x + 3
 	width := r.w - 6
 
@@ -1506,8 +1546,15 @@ func (m *Model) drawSound(c *canvas.Canvas, base rect) {
 	pct := fmt.Sprintf("%d%%", m.cfg.Volume)
 	c.Text(plusX+6, y, pct, canvas.Style{FG: m.pal.Text, HasFG: true, Bold: true})
 
+	if m.toastActive() {
+		m.drawCenteredIn(c, r.x+2, y+1, r.w-4, m.toast, canvas.Fg(m.pal.Warn))
+	}
 	m.drawCenteredIn(c, r.x+2, y+2, r.w-4, copy.T(copy.SoundHint), canvas.Fg(m.pal.Muted))
-	m.drawCenteredIn(c, r.x+2, y+3, r.w-4, copy.T(copy.SoundActionHint), canvas.Fg(m.pal.Muted))
+	hint := copy.SoundActionHint
+	if m.settingsChild {
+		hint = copy.SoundSettingsHint
+	}
+	m.drawCenteredIn(c, r.x+2, y+3, r.w-4, copy.T(hint), canvas.Fg(m.pal.Muted))
 
 	muteLabel := copy.T(copy.SoundUnmute)
 	if m.cfg.Sound {
@@ -1517,7 +1564,7 @@ func (m *Model) drawSound(c *canvas.Canvas, base rect) {
 	m.drawButtons(c, by, r.x+2, r.w-4, []button{
 		{copy.T(copy.SoundPreview), hitSoundPreview, false},
 		{muteLabel, hitSoundMute, false},
-		{copy.T(copy.Close), hitSoundClose, false},
+		{m.settingsPanelExitLabel(copy.Close), hitSoundClose, false},
 	}, hitNone)
 }
 

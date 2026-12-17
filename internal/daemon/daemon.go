@@ -40,9 +40,12 @@ type Daemon struct {
 	selfExe string
 	pipe    string
 
-	mu        sync.RWMutex
-	cfg       config.Config
-	autostart bool
+	mu                 sync.RWMutex
+	cfg                config.Config
+	autostart          bool
+	writeAutostart     func(string, bool) error
+	completionNotifier func(pipe, label string, focusKnown bool) error
+	windowGeneration   uint64 // Protected by mu; changed only under configMu.
 
 	// configMu serializes read-modify-save across IPC, the tray and the widget.
 	configMu sync.Mutex
@@ -170,21 +173,23 @@ func Run() int {
 		logger.Printf("executable: %v", selfErr)
 	}
 	d := &Daemon{
-		logger:       logger,
-		store:        store,
-		engine:       engine.New(engine.SystemClock()),
-		sound:        player,
-		exePath:      exePath,
-		selfExe:      selfExe,
-		pipe:         pipe,
-		checker:      update.NewChecker(buildinfo.Version),
-		downloader:   update.NewDownloader(buildinfo.Version),
-		updateDir:    updater.UpdateDir,
-		spawnUpdater: updater.Spawn,
-		notifier:     notify.Show,
-		cfg:          cfg,
-		quitCh:       make(chan struct{}),
-		loopDone:     make(chan struct{}),
+		logger:             logger,
+		store:              store,
+		engine:             engine.New(engine.SystemClock()),
+		sound:              player,
+		exePath:            exePath,
+		selfExe:            selfExe,
+		pipe:               pipe,
+		checker:            update.NewChecker(buildinfo.Version),
+		downloader:         update.NewDownloader(buildinfo.Version),
+		updateDir:          updater.UpdateDir,
+		spawnUpdater:       updater.Spawn,
+		notifier:           notify.Show,
+		writeAutostart:     SetAutostart,
+		completionNotifier: nativeCompletionNotifier,
+		cfg:                cfg,
+		quitCh:             make(chan struct{}),
+		loopDone:           make(chan struct{}),
 	}
 	d.autostart = AutostartEnabled(exePath)
 	if statsPath, err := stats.DefaultPath(); err != nil {
@@ -677,6 +682,35 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 		}
 	case protocol.TypeSetQuickCountdown:
 		d.setQuickCountdown(c, msg.Name)
+	case protocol.TypeSetReduceMotion, protocol.TypeSetCompletionNotifications:
+		if msg.Enabled != nil {
+			d.setPresentationPreference(c, msg.Type, *msg.Enabled)
+		}
+	case protocol.TypeSetStartup:
+		if supportsWindowPlacement && msg.Enabled != nil {
+			d.configMu.Lock()
+			d.setAutostartLocked(c, *msg.Enabled)
+			d.configMu.Unlock()
+		}
+	case protocol.TypeSetTUIFocus:
+		if c != nil && msg.Enabled != nil {
+			c.SetTUIFocus(msg.FocusSeq, *msg.Enabled)
+		}
+	case protocol.TypeResetWindowPlacement:
+		if c != nil {
+			result := protocol.WindowPlacementResetMessage{Type: protocol.TypeWindowPlacementReset}
+			if supportsWindowPlacement {
+				result.Generation, result.OK = d.resetWindowPlacement()
+				if result.OK {
+					c.SetWindowGeneration(result.Generation)
+				}
+			}
+			c.Send(result)
+			if result.OK && d.server != nil {
+				result.Stale = true
+				d.server.Broadcast(result)
+			}
+		}
 	case protocol.TypeSetSound:
 		if msg.Enabled != nil {
 			if err := d.changeSound(*msg.Enabled); err != nil {
@@ -690,11 +724,11 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 			d.setVolume(c, *msg.Volume)
 		}
 	case protocol.TypeSetWindowSize:
-		d.setWindowSize(msg.Width, msg.Height, msg.Position)
+		d.setWindowSize(c, msg.WindowGeneration, msg.Width, msg.Height, msg.Position)
 	case protocol.TypePreviewSound:
 		d.previewSound()
 	case protocol.TypeStopSound:
-		d.sound.Stop()
+		d.sound.StopPreview()
 	case protocol.TypeGetState:
 		d.applyMu.Lock()
 		defer d.applyMu.Unlock()
@@ -810,6 +844,19 @@ func (d *Daemon) onFinish(st engine.State) {
 	if cfg.Sound && cfg.Volume > 0 {
 		if err := d.sound.Play(cfg.SoundName, cfg.Volume); err != nil {
 			d.logger.Printf("play sound %q at %d%%: %v", cfg.SoundName, cfg.Volume, err)
+		}
+	}
+	if cfg.CompletionNotifications && d.completionNotifier != nil {
+		var focused, known bool
+		if d.server != nil {
+			focused, known = d.server.TUIFocus()
+		}
+		if !focused {
+			go func() {
+				if err := d.completionNotifier(d.pipe, st.Label, known); err != nil {
+					d.logger.Printf("completion notification: %v", err)
+				}
+			}()
 		}
 	}
 	d.logger.Printf("countdown finished: %q (%s)", st.Label, time.Duration(st.Duration))
@@ -958,7 +1005,7 @@ func (d *Daemon) setSoundName(c *ipc.Session, name string) {
 		return
 	}
 	if cfg.Sound && cfg.Volume > 0 {
-		if err := d.sound.Play(name, cfg.Volume); err != nil {
+		if err := d.sound.PlayPreview(name, cfg.Volume); err != nil {
 			d.logger.Printf("preview sound %q: %v", name, err)
 		}
 	}
@@ -987,7 +1034,7 @@ func (d *Daemon) setVolume(c *ipc.Session, volume int) {
 		return
 	}
 	if cfg.Sound && volume > 0 {
-		if err := d.sound.Play(cfg.SoundName, volume); err != nil {
+		if err := d.sound.PlayPreview(cfg.SoundName, volume); err != nil {
 			d.logger.Printf("preview sound %q: %v", cfg.SoundName, err)
 		}
 	}
@@ -998,7 +1045,7 @@ func (d *Daemon) setVolume(c *ipc.Session, volume int) {
 // without a config broadcast or a tray refresh; the next handshake reads it
 // back from d.cfg. Failures only go to the log: a lost window preference must
 // not interrupt the session.
-func (d *Daemon) setWindowSize(width, height int, pos *config.WindowPosition) {
+func (d *Daemon) setWindowSize(c *ipc.Session, generation *uint64, width, height int, pos *config.WindowPosition) {
 	if width < config.MinWindowCols || width > config.MaxWindowCols ||
 		height < config.MinWindowRows || height > config.MaxWindowRows {
 		return
@@ -1008,6 +1055,18 @@ func (d *Daemon) setWindowSize(width, height int, pos *config.WindowPosition) {
 	}
 	d.configMu.Lock()
 	defer d.configMu.Unlock()
+	if c != nil {
+		from := c.WindowGeneration()
+		if generation != nil {
+			from = *generation
+		}
+		if from != d.windowGeneration {
+			c.Send(protocol.WindowPlacementResetMessage{
+				Type: protocol.TypeWindowPlacementReset, OK: true, Generation: d.windowGeneration, Stale: true,
+			})
+			return
+		}
+	}
 	cfg := d.Config()
 	sameSize := cfg.WindowWidth == width && cfg.WindowHeight == height
 	samePos := pos == nil || (cfg.WindowPosition != nil &&
@@ -1038,10 +1097,10 @@ func (d *Daemon) setWindowSize(width, height int, pos *config.WindowPosition) {
 func (d *Daemon) previewSound() {
 	cfg := d.Config()
 	if cfg.Volume <= 0 {
-		d.sound.Stop()
+		d.sound.StopPreview()
 		return
 	}
-	if err := d.sound.Play(cfg.SoundName, cfg.Volume); err != nil {
+	if err := d.sound.PlayPreview(cfg.SoundName, cfg.Volume); err != nil {
 		d.logger.Printf("preview sound %q at %d%%: %v", cfg.SoundName, cfg.Volume, err)
 	}
 }
@@ -1160,19 +1219,9 @@ func (d *Daemon) PreviewSound() {
 
 // ToggleAutostart implements tray.Actions.
 func (d *Daemon) ToggleAutostart() {
-	next := !d.AutostartEnabled()
-	if d.exePath == "" {
-		d.logger.Printf("autostart: executable path unavailable")
-		return
-	}
-	if err := SetAutostart(d.exePath, next); err != nil {
-		d.logger.Printf("autostart: %v", err)
-		return
-	}
-	d.mu.Lock()
-	d.autostart = next
-	d.mu.Unlock()
-	d.tray.Refresh()
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
+	d.setAutostartLocked(nil, !d.AutostartEnabled())
 }
 
 // Quit stops the loop and the systray. It is safe to call more than once. The

@@ -16,6 +16,7 @@ const themePage = 5
 // openThemes opens the picker on the persisted theme without changing it. The
 // palette follows the cursor, but m.cfg.Theme is only written by applyTheme.
 func (m *Model) openThemes() {
+	m.settingsChild = m.modal == modalSettings
 	m.modal = modalTheme
 	m.themeOriginal = m.cfg.Theme
 	m.themeCursor = themeIndex(m.cfg.Theme)
@@ -25,7 +26,7 @@ func (m *Model) openThemes() {
 
 // closeThemes cancels the preview and returns to the persisted theme.
 func (m *Model) closeThemes() {
-	m.modal = modalNone
+	m.leaveSettingsPanel()
 	name := m.themeOriginal
 	if !config.ValidTheme(name) {
 		name = m.cfg.Theme
@@ -82,7 +83,7 @@ func (m *Model) applyTheme() tea.Cmd {
 		return nil
 	}
 	name := config.Themes[m.themeCursor]
-	m.modal = modalNone
+	m.leaveSettingsPanel()
 	m.pal = theme.Get(name)
 	if name == m.cfg.Theme {
 		return nil
@@ -131,7 +132,10 @@ func (m *Model) drawThemes(c *canvas.Canvas, base rect) {
 		wantH = 12
 	}
 	r := m.modalRect(base, 64, wantH)
-	m.drawOverlay(c, r, copy.T(copy.ThemeTitle))
+	m.drawOverlay(c, r, m.settingsPanelTitle(copy.ThemeTitle))
+	if m.toastActive() {
+		c.Text(r.x+2, r.y+2, fitText(m.toast, r.w-4), canvas.Fg(m.pal.Warn))
+	}
 
 	listX := r.x + 2
 	listY := r.y + 3
@@ -197,7 +201,7 @@ func (m *Model) drawThemes(c *canvas.Canvas, base rect) {
 	by := r.y + r.h - 3
 	m.drawButtons(c, by, r.x+2, r.w-4, []button{
 		{copy.T(copy.Apply), hitThemeApply, false},
-		{copy.T(copy.Cancel), hitThemeClose, false},
+		{m.settingsPanelExitLabel(copy.Cancel), hitThemeClose, false},
 	}, hitNone)
 	m.drawCenteredIn(c, r.x+2, r.y+r.h-2, r.w-4, copy.T(copy.ThemeHint), canvas.Fg(m.pal.Muted))
 }

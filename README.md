@@ -95,13 +95,13 @@ validation and QA, and would be announced separately from the Windows releases.
 | **Full control** | Pause, resume, add or subtract a minute, and repeat. |
 | **Always running** | The daemon owns the timer, so closing the TUI never stops a countdown. |
 | **Tray** | Start a preset, pause, stop, change the sound or volume, and open the TUI from the Windows system tray. |
-| **Mini timer** | Keep the countdown on a Windows taskbar, with automatic monitor switching and a separate theme if you want one. Press `w` for settings. |
+| **Mini timer** | Keep the countdown on a Windows taskbar, with automatic monitor switching and a separate theme if you want one. Configure it in **Settings → Mini timer**. |
 | **Statistics** | `s` opens a full-screen view with a range summary and recent daily focus, a heatmap of up to a year (53 weeks) with a per-day detail line, time by start hour and weekday, per-preset totals and the latest sessions. |
 | **At zero** | The selected sound at the chosen volume, an alert tray icon, and full-screen pixel-art confetti. On Windows the timer returns to idle within 30 seconds. |
 | **Sound pack** | Eight original sounds (Chime, Marimba, Digital, Deep, Pulse, Coin, Wave and Blip), loudness-matched so switching sounds does not change how loud the alert feels; 0–100% volume in 5% steps, with preview and mute. |
-| **Thirteen themes** | Catppuccin Mocha (default), Tokyo Night, Dracula, Material Palenight, Gruvbox, Nord, Everforest, Kanagawa, Rose Pine, Osaka Jade, Ristretto, Matte Black and Vantablack. Press `t` for the live-preview picker. |
-| **Seven backgrounds** | Aurora (the original), Stars, Fireflies, Rain, Tide, Sunset and none. Press `b` to cycle; the daemon remembers the choice. |
-| **Readable `none`** | With `none`, the text that floats over the terminal gets a tight black backing, so it stays legible on white, acrylic or a background image. Press `n` to turn the bands off; they only exist with `none`. |
+| **Thirteen themes** | Catppuccin Mocha (default), Tokyo Night, Dracula, Material Palenight, Gruvbox, Nord, Everforest, Kanagawa, Rose Pine, Osaka Jade, Ristretto, Matte Black and Vantablack. Preview them in **Settings → Theme**. |
+| **Seven backgrounds** | Aurora (the original), Stars, Fireflies, Rain, Tide, Sunset and None. The daemon remembers your choice from **Settings → Background**. |
+| **Readable `none`** | With None, the text that floats over the terminal gets a tight black backing, so it stays legible on white, acrylic or a background image. Change this in **Settings → Readable bands**. |
 | **Remembers the window placement** | Move or resize the terminal and the next TUI opens at the same screen position with the same columns and rows (Windows only). |
 | **Single instance** | Running the executable again focuses the open TUI; it never duplicates the daemon. |
 | **Quick countdown** | `tuicktack 5m` starts a countdown from any terminal: open the TUI in the current tab or run it in the background. Press `,` for **Settings** to choose; the default is **Open TUI**. |
@@ -115,14 +115,14 @@ validation and QA, and would be announced separately from the Windows releases.
 | Context | Keys |
 |---|---|
 | Idle | Digits, `:`, `h`, `m`, `s` type a duration; `Backspace` deletes; `Enter` starts |
-| Idle | `←` `→` select a preset; `p` presets; `t` themes; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `,` settings; `u` check/install update; `?` help; `q` close |
-| Running | `Space` pause; `←` `→` move between the buttons; `Enter` press the focused button; `Esc` confirm cancel; `+` / `-` ±1 min; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `,` settings; `?` help; `q` close |
-| Paused | `Space` resume; `←` `→` move between the buttons; `Enter` press the focused button; `Esc` confirm cancel; `+` / `-` ±1 min; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `,` settings; `?` help |
-| Finished | `r` repeat; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `,` settings; `Enter` / `Esc` close the celebration (it also closes itself after 10 s) |
+| On the main screen | `,` or click **[,] Settings**; `s` statistics; `u` check/install update; `?` help; `q` close |
+| Idle | `←` `→` select a preset; `p` manage presets |
+| Running / Paused | `Space` pause/resume; `←` `→` move between the buttons; `Enter` press the focused button; `Esc` confirm cancel; `+` / `-` ±1 min |
+| Finished | `r` repeat; `Enter` / `Esc` close the celebration (it also closes itself after 10 s) |
 | Statistics | `←` `→` or `Tab` switch section; `1`–`4` jump; `t` range in the overview (7/30/90 days or all time); `↑` `↓` `PgUp` `PgDn` `Home` `End` or the wheel scroll; hovering a day in the activity heatmap shows its detail; `Esc` or `s` close |
 | Themes panel | `↑` `↓` preview; `PgUp` `PgDn` `Home` `End` or the wheel move; `Enter` apply; `Esc` cancel |
-| Sound panel | `↑` `↓` select the sound; `←` `→` volume ±5%; `Space` preview; `m` mute; `Esc` close |
-| Settings | `←` `→`, `Enter` or `Space` toggle **Quick countdown**; `,` or `Esc` close. `w` keeps opening Mini timer settings. |
+| Sound panel | `↑` `↓` select the sound; `←` `→` volume ±5%; `Space` preview; `m` mute; `Esc` close and stop the preview |
+| Settings | `↑` `↓` move; `←` `→` change a value; `Enter` or click to change a value or open a panel; `Esc` or **Back** returns from a panel; `Esc` or `,` closes Settings |
 | Presets panel | `↑` `↓` move; `Tab` actions; `←` `→` choose an action; `Enter` start or run; `a` add; `e` edit; `d` delete; `r` restore defaults; `Esc` close |
 | Form | `Tab` next field; `Enter` save; `Esc` cancel |
 | Update dialog | `Tab` switches setup/portable; `←` `→` actions; `↑` `↓` `PgUp` `PgDn` `Home` `End` or the wheel scroll the release notes; `Enter` run; `g` GitHub; `Esc` later |
@@ -135,9 +135,22 @@ The accepted range is one second to 24 hours.
 
 > In idle, `s` and `m` add a unit when the input already contains a number (`90s`, `25m`);
 > on an empty (or otherwise incomplete) input, `s` opens Statistics and `m` toggles the sound.
-> `v` opens the sound panel from any screen. `M` toggles the Windows mini timer in the main
-> screens (idle, running, paused and finished). `q` leaves the daemon running; use `Shift+Q`
-> to close the TUI and the daemon together.
+> `q` leaves the daemon running; use `Shift+Q` to close the TUI and the daemon together.
+
+**Settings** brings together Quick countdown, the TUI theme, background, readable bands,
+completion sound (on/off, sound, volume and preview), and the Windows mini timer. On the
+main screen you can also use `t` (theme picker, idle only), `v` (sound panel), `w` (mini timer
+panel), `b` (cycle backgrounds), `n` (readable bands), `m` (mute), or `M` (toggle mini timer).
+The same shortcuts are listed in `?` Help.
+
+- **General → Start with Windows** starts the daemon at sign-in without opening a terminal.
+  The switch is shared with the system tray.
+- **Alerts → Completion notifications** shows a silent Windows toast when the countdown
+  finishes and the TUI is closed or out of focus. It defaults to Off and works with Sound muted.
+- **Appearance → Reduce motion** keeps the selected background still and disables flashes
+  and confetti. The countdown, progress and completion sound still work as usual.
+- **Appearance → Advanced → Reset window placement** forgets the saved terminal size and
+  position without moving the open window. A later move or resize can save a new placement.
 
 ## Quick countdown
 
@@ -160,9 +173,8 @@ error without starting the daemon or opening the TUI.
   prompt. The tray, sound and mini timer keep working with their current settings.
 
 Choose the mode in the TUI with `,` to open **Settings** and toggle **Quick countdown**.
-`w` continues to open **Mini timer** settings. The choice is saved in
-`quick_countdown` (`open_tui` or `background`) and applies only to terminal commands that
-include a duration; `tuicktack` without arguments still opens the TUI.
+The choice is saved in `quick_countdown` (`open_tui` or `background`) and applies only to terminal
+commands that include a duration; `tuicktack` without arguments still opens the TUI.
 
 Both modes refuse to replace a countdown that is already running or paused: the command
 reports that the active countdown was left unchanged and exits with an error.
@@ -201,7 +213,7 @@ reopening the TUI shows the start screen. The TUI can still dismiss the finished
 Windows can draw a small countdown over the free left area of the taskbar. It shows only the
 remaining time (or `DONE!` when the countdown ends) in the same pixel font as the TUI and a
 progress bar, using the active theme.
-Press `w` in the TUI to open **Mini timer** settings. These preferences are saved by the daemon:
+Open **Settings → Mini timer** (or press `w`). These preferences are saved by the daemon:
 
 - **Enabled** starts on. `Shift+M`, the tray checkbox and **Hide mini timer** in the widget's
   context menu control the same switch.
@@ -249,11 +261,13 @@ see `SPEC.md` §8.
 
 ```json
 {
-  "version": 10,
+  "version": 11,
   "theme": "catppuccin",
   "background": "aurora",
   "readable_text": true,
   "quick_countdown": "open_tui",
+  "reduce_motion": false,
+  "completion_notifications": false,
   "mini_timer": true,
   "sound": true,
   "sound_name": "digital",
@@ -270,7 +284,7 @@ see `SPEC.md` §8.
 ```
 
 The daemon is the only writer and writes atomically. A corrupt config is backed up as
-`config.bad-<timestamp>.json` and replaced with defaults. Older configs are migrated to version 10:
+`config.bad-<timestamp>.json` and replaced with defaults. Older configs are migrated to version 11:
 version 1 gets Digital at 80%; versions 2 and 3 keep their sound, volume and size; versions 1–4
 start with the original Aurora background; versions 1–5 enable `readable_text`; versions 1–6
 enable the mini timer. The original themes migrate to the library: Midnight becomes Catppuccin,
@@ -278,6 +292,7 @@ Ember becomes Ristretto and Mono becomes Vantablack. The window position stays u
 move the TUI. Version 9 preserves the existing `mini_timer` switch and adds optional
 `mini_timer_primary_only`, `mini_timer_fullscreen` and `mini_timer_theme` preferences. Version 10
 adds `quick_countdown` (`open_tui` by default, or `background` for terminal duration commands).
+Version 11 adds `reduce_motion` and `completion_notifications`, both off by default.
 
 `readable_text` defaults to `true` and controls the black reading bands used by `none`; `n`
 toggles it. `quick_countdown` defaults to `open_tui` and is changed only through the daemon's
@@ -519,7 +534,7 @@ macOS build is explicitly requested.
 | Update setup fails | The helper logs to `%LOCALAPPDATA%\tuick-tack\logs\update.log` (the Inno log is `setup.log` next to it). The previous copy is reopened when possible. |
 | Update lost a countdown | The TUI warns before restarting when a timer is running or paused; the timer lives in memory and is not restored. |
 | SmartScreen warning | Expected for an unsigned executable and installer. |
-| Mini timer missing | Check **Enabled** and **Display** (`w`), that a countdown is running/paused/finished and that the TUI does not have focus. When using **Automatic**, enable taskbars on other displays in Windows Settings so the widget has a fallback. Vertical taskbars are not supported. |
+| Mini timer missing | Check **Enabled** and **Display** under **Settings → Mini timer**, that a countdown is running/paused/finished and that the TUI does not have focus. When using **Automatic**, enable taskbars on other displays in Windows Settings so the widget has a fallback. Vertical taskbars are not supported. |
 | Mini timer covers the Widgets button | It occupies a fixed slot on the left. Turn it off in the tray or with **Hide mini timer**; there is no drag or offset setting yet. |
 | Mini timer stays hidden with auto-hide on | Expected unless the cursor is over the taskbar; the widget follows the bar so it never keeps it open. |
 | Timer lost after a crash | The timer lives in memory; restart the daemon and start again. Persistence is out of scope for this release. |

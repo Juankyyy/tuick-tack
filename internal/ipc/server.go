@@ -129,19 +129,30 @@ func (s *Server) handleConn(conn net.Conn) {
 		done:   make(chan struct{}),
 	}
 
-	// Queue the handshake and the first snapshot before the writer starts, so
-	// they are the first two messages the client sees.
-	helloReply := protocol.NewHello(s.version, s.backend.Config(), s.backend.Update(), s.withWindow)
-	c.enqueue(helloReply)
-
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
 		c.close()
 		return
 	}
-	// Take the snapshot under the registration lock so a state broadcast
-	// cannot land between the snapshot and the new client becoming visible.
+	// Queue the handshake and first snapshot under the registration lock so
+	// concurrent preference and state broadcasts cannot skip the new client.
+	var cfg config.Config
+	if backend, ok := s.backend.(interface {
+		WindowPlacementSnapshot() (config.Config, uint64)
+	}); s.withWindow && ok {
+		cfg, c.windowGeneration = backend.WindowPlacementSnapshot()
+	} else {
+		cfg = s.backend.Config()
+	}
+	helloReply := protocol.NewHello(s.version, cfg, s.backend.Update(), s.withWindow)
+	if helloReply.Window != nil {
+		helloReply.Window.Generation = c.windowGeneration
+	}
+	if backend, ok := s.backend.(interface{ StartupSetting() *bool }); ok {
+		helloReply.Startup = backend.StartupSetting()
+	}
+	c.enqueue(helloReply)
 	c.enqueue(protocol.NewState(s.backend.Snapshot()))
 	s.wg.Add(2)
 	s.clients[c] = struct{}{}
@@ -258,12 +269,49 @@ func (s *Server) closeWith(notice []byte) error {
 // Session is a server-side connection. It is safe to use Send from any
 // goroutine.
 type Session struct {
-	server *Server
-	conn   net.Conn
-	dec    *json.Decoder
-	send   chan outbound
-	done   chan struct{}
-	once   sync.Once
+	server           *Server
+	conn             net.Conn
+	dec              *json.Decoder
+	send             chan outbound
+	done             chan struct{}
+	once             sync.Once
+	windowGeneration uint64 // Owned by the session's command loop after registration.
+	focusSeq         uint64 // Protected by server.mu.
+	tuiFocused       bool   // Protected by server.mu.
+}
+
+func (c *Session) WindowGeneration() uint64 { return c.windowGeneration }
+
+func (c *Session) SetWindowGeneration(generation uint64) { c.windowGeneration = generation }
+
+// SetTUIFocus records focus for this connection only. Async IPC sends that
+// arrive out of order cannot overwrite a more recent focus event.
+func (c *Session) SetTUIFocus(seq uint64, focused bool) {
+	c.server.mu.Lock()
+	defer c.server.mu.Unlock()
+	if seq > c.focusSeq {
+		c.focusSeq, c.tuiFocused = seq, focused
+	}
+}
+
+// TUIFocus returns the focus reported by a live TUI, if it has reported yet.
+func (s *Server) TUIFocus() (focused, known bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for c := range s.clients {
+		select {
+		case <-c.done:
+			continue
+		default:
+		}
+		if c.focusSeq != 0 {
+			if c.tuiFocused {
+				return true, true
+			}
+			known = true
+		}
+	}
+	return false, known
 }
 
 func (c *Session) readLoop() {

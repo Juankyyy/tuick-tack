@@ -515,12 +515,12 @@ func (w *Widget) tick() {
 		// selects again, so a recovered source can reverse the fade and a
 		// disconnected or newly blocked destination is never queued.
 		if w.visible {
-			w.setPace(w.paceFor(now))
+			w.setPace(w.paceFor(now, cfg.ReduceMotion))
 			return
 		}
 	}
 	if !show {
-		w.setPace(w.paceFor(now))
+		w.setPace(w.paceFor(now, cfg.ReduceMotion))
 		return
 	}
 
@@ -557,7 +557,7 @@ func (w *Widget) tick() {
 	if w.hoverFade.active {
 		w.hoverFade.step(now)
 	}
-	w.setPace(w.paceFor(now))
+	w.setPace(w.paceFor(now, cfg.ReduceMotion))
 	w.raise()
 	procInvalidateRect.Call(uintptr(w.hwnd), 0, 0)
 }
@@ -579,11 +579,11 @@ func (w *Widget) bursting(now time.Time) bool {
 // paceFor returns the tick interval: 60 fps while the open/close fade or the
 // hover transition runs, 30 fps for the finish burst and the idle cadence
 // otherwise.
-func (w *Widget) paceFor(now time.Time) uintptr {
+func (w *Widget) paceFor(now time.Time, reduceMotion bool) uintptr {
 	if w.fade.active || w.hoverFade.active {
 		return fadeInterval
 	}
-	if w.visible && w.bursting(now) {
+	if w.visible && !reduceMotion && w.bursting(now) {
 		return burstInterval
 	}
 	return timerInterval
@@ -946,12 +946,16 @@ func (w *Widget) paint(hdc windows.Handle) {
 	pal := theme.Get(ThemeName(cfg))
 	now := time.Now()
 	age := -time.Second
-	if st.Status == engine.Finished {
+	if !cfg.ReduceMotion && st.Status == engine.Finished {
 		if d, ok := w.finishWin.elapsed(now); ok {
 			age = d
 		}
 	}
-	grid := RenderBurstAt(st, pal, float64(now.UnixMilli())/260, l.Cells, age)
+	phase := float64(now.UnixMilli()) / 260
+	if cfg.ReduceMotion {
+		phase = 0
+	}
+	grid := RenderBurstAt(st, pal, phase, l.Cells, age)
 
 	panel, border := pal.Panel, pal.Border
 	if glow := burstGlow(age); glow > 0 {
