@@ -593,6 +593,8 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 	switch msg.Type {
 	case protocol.TypeStart:
 		d.startTimer(msg.Seconds, msg.Label, msg.PresetID)
+	case protocol.TypeStartQuick:
+		d.startQuick(c, msg.Seconds, msg.Label)
 	case protocol.TypePause:
 		d.applyMu.Lock()
 		defer d.applyMu.Unlock()
@@ -673,6 +675,8 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 		if msg.MiniTimer != nil && minitimer.Supported() {
 			d.setMiniTimer(c, *msg.MiniTimer)
 		}
+	case protocol.TypeSetQuickCountdown:
+		d.setQuickCountdown(c, msg.Name)
 	case protocol.TypeSetSound:
 		if msg.Enabled != nil {
 			if err := d.changeSound(*msg.Enabled); err != nil {
@@ -720,6 +724,11 @@ func (d *Daemon) startTimer(seconds int, label, presetID string) {
 	if d.updating {
 		return
 	}
+	d.startTimerLocked(seconds, label, presetID)
+}
+
+// startTimerLocked starts and publishes a timer while applyMu is held.
+func (d *Daemon) startTimerLocked(seconds int, label, presetID string) {
 	d.sound.Stop()
 	now := d.timestamp()
 	prev := d.Snapshot()
@@ -729,6 +738,36 @@ func (d *Daemon) startTimer(seconds int, label, presetID string) {
 	d.engine.Start(time.Duration(seconds)*time.Second, strings.TrimSpace(label), presetID)
 	d.beginRun(now, time.Duration(seconds)*time.Second, label, presetID)
 	d.publish(d.Snapshot(), prev.Status)
+}
+
+// startQuick starts a terminal duration only when no countdown is active. It
+// replies with the configured presentation mode so the command knows whether
+// to open the TUI. A finished countdown can be replaced; running and paused
+// timers are preserved.
+func (d *Daemon) startQuick(c *ipc.Session, seconds int, label string) {
+	d.applyMu.Lock()
+	defer d.applyMu.Unlock()
+	if d.updating {
+		if c != nil {
+			c.Send(protocol.NewError(protocol.CodeBusy, "an update is in progress"))
+		}
+		return
+	}
+	switch d.Snapshot().Status {
+	case engine.Running, engine.Paused:
+		if c != nil {
+			c.Send(protocol.NewError(protocol.CodeTimerActive, "a countdown is already active"))
+		}
+		return
+	}
+	mode := d.Config().QuickCountdown
+	if !config.ValidQuickCountdown(mode) {
+		mode = config.DefaultQuickCountdown
+	}
+	d.startTimerLocked(seconds, label, "")
+	if c != nil {
+		c.Send(protocol.NewStartQuickResult(mode))
+	}
 }
 
 // stopTimer cancels the active countdown and records it as stopped. The tray
@@ -876,6 +915,23 @@ func (d *Daemon) setReadableText(c *ipc.Session, enabled bool) {
 		return
 	}
 	cfg.ReadableText = enabled
+	d.commitConfig(c, cfg)
+}
+
+func (d *Daemon) setQuickCountdown(c *ipc.Session, mode string) {
+	if !config.ValidQuickCountdown(mode) {
+		if c != nil {
+			c.Send(protocol.NewError(protocol.CodeInvalidCommand, "unknown quick countdown mode"))
+		}
+		return
+	}
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
+	cfg := d.Config()
+	if cfg.QuickCountdown == mode {
+		return
+	}
+	cfg.QuickCountdown = mode
 	d.commitConfig(c, cfg)
 }
 

@@ -11,12 +11,9 @@ import (
 	"os"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
-
 	"tuick-tack/internal/buildinfo"
 	"tuick-tack/internal/daemon"
 	"tuick-tack/internal/ipc"
-	"tuick-tack/internal/tui"
 	"tuick-tack/internal/tui/copy"
 	"tuick-tack/internal/update"
 	"tuick-tack/internal/updater"
@@ -79,6 +76,16 @@ func main() {
 		os.Exit(1)
 	}
 
+	// A duration positional argument starts a quick countdown. It must not go
+	// through the direct-launch relaunch below: the TUI opens in this terminal
+	// tab or focuses the existing one.
+	if flag.NArg() > 0 {
+		os.Exit(runQuickCommand(pipe, flag.Args(), quickDeps{
+			out:    os.Stdout,
+			errOut: os.Stderr,
+		}))
+	}
+
 	// A direct launch (shortcut, Explorer, installer) gets a console window
 	// that Windows Terminal hosts with its "Defaults" profile, losing the
 	// user's acrylic. Reopen it in a new Windows Terminal window with the
@@ -93,39 +100,7 @@ func main() {
 		}
 	}
 
-	release, already, err := daemon.AcquireTUIInstance(pipe)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "instance:", err)
-	} else {
-		if already {
-			if !daemon.FocusTUI() {
-				fmt.Println(copy.T(copy.AlreadyOpen))
-			}
-			return
-		}
-		defer release()
-	}
-
-	model := tui.New(pipe)
-	program := tea.NewProgram(model)
-	final, err := program.Run()
-	model.Close()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "tuick-tack:", err)
-		os.Exit(1)
-	}
-	if fm, ok := final.(*tui.Model); ok {
-		switch {
-		case fm.Updating():
-			fmt.Println(copy.T(copy.ExitUpdating))
-		case fm.QuitAll():
-			fmt.Println(copy.T(copy.ExitQuitAll))
-		case fm.DaemonClosing():
-			fmt.Println(copy.T(copy.ExitDaemonClosing))
-		case fm.HasActiveTimer():
-			fmt.Println(copy.T(copy.ExitActive))
-		}
-	}
+	os.Exit(runTUI(pipe))
 }
 
 // checkForUpdates runs one release check for QA and scripts. It deliberately

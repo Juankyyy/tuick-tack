@@ -108,6 +108,7 @@ func TestHelloAndConfigRoundTrip(t *testing.T) {
 	c.Theme = config.ThemeVantablack
 	c.Background = config.BackgroundWaves
 	c.ReadableText = false
+	c.QuickCountdown = config.QuickCountdownBackground
 	c.WindowWidth, c.WindowHeight = 140, 45
 	c.WindowPosition = &config.WindowPosition{X: -120, Y: 100}
 	upd := &UpdatePayload{Latest: "v0.2.0", URL: "https://github.com/Juankyyy/tuick-tack/releases/tag/v0.2.0", Notes: "## What's new\n\n- Faster\n"}
@@ -121,6 +122,7 @@ func TestHelloAndConfigRoundTrip(t *testing.T) {
 	if !ok || h.Protocol != Version || h.Config.Theme != config.ThemeVantablack ||
 		h.Config.Background != config.BackgroundWaves ||
 		h.Config.ReadableText == nil || *h.Config.ReadableText ||
+		h.Config.QuickCountdown == nil || *h.Config.QuickCountdown != config.QuickCountdownBackground ||
 		len(h.Config.Presets) != 3 || h.Config.SoundName != c.SoundName ||
 		h.Config.Volume != c.Volume || h.Update == nil || h.Update.Latest != "v0.2.0" ||
 		h.Update.URL != upd.URL || h.Update.Notes != upd.Notes {
@@ -164,6 +166,21 @@ func TestConfigWithoutBackgroundDecodesEmpty(t *testing.T) {
 	}
 	if cm.ReadableText != nil {
 		t.Fatalf("missing readable_text decoded as %v, want nil", *cm.ReadableText)
+	}
+	if cm.QuickCountdown != nil {
+		t.Fatalf("missing quick_countdown decoded as %v, want nil", *cm.QuickCountdown)
+	}
+}
+
+func TestStartQuickResultRoundTrip(t *testing.T) {
+	data, _ := json.Marshal(NewStartQuickResult(config.QuickCountdownBackground))
+	back, err := DecodeServer(data)
+	if err != nil {
+		t.Fatalf("DecodeServer: %v", err)
+	}
+	res, ok := back.(StartQuickResultMessage)
+	if !ok || res.Type != TypeStartQuickResult || res.QuickCountdown != config.QuickCountdownBackground {
+		t.Fatalf("unexpected quick start result: %#v", back)
 	}
 }
 
@@ -346,6 +363,9 @@ func TestValidate(t *testing.T) {
 		{"start bad seconds", ClientMessage{Type: TypeStart, Seconds: 0, Label: "5 min"}, CodeInvalidDuration},
 		{"start bad label", ClientMessage{Type: TypeStart, Seconds: 300, Label: " "}, CodeInvalidLabel},
 		{"start bad preset", ClientMessage{Type: TypeStart, Seconds: 300, Label: "x", PresetID: "bad id"}, CodeInvalidCommand},
+		{"start quick", ClientMessage{Type: TypeStartQuick, Seconds: 300, Label: "5 min"}, ""},
+		{"start quick bad seconds", ClientMessage{Type: TypeStartQuick, Seconds: 0, Label: "5 min"}, CodeInvalidDuration},
+		{"start quick bad label", ClientMessage{Type: TypeStartQuick, Seconds: 300, Label: " "}, CodeInvalidLabel},
 		{"pause", ClientMessage{Type: TypePause}, ""},
 		{"adjust", ClientMessage{Type: TypeAdjust, DeltaSeconds: -60}, ""},
 		{"adjust zero", ClientMessage{Type: TypeAdjust}, CodeInvalidDuration},
@@ -371,6 +391,9 @@ func TestValidate(t *testing.T) {
 		{"mini timer follow TUI", ClientMessage{Type: TypeSetMiniTimer, MiniTimer: &MiniTimerPatch{Theme: &followTUI}}, ""},
 		{"mini timer bad theme", ClientMessage{Type: TypeSetMiniTimer, MiniTimer: &MiniTimerPatch{Theme: &badTheme}}, CodeInvalidTheme},
 		{"mini timer empty patch", ClientMessage{Type: TypeSetMiniTimer, MiniTimer: &MiniTimerPatch{}}, CodeInvalidCommand},
+		{"quick countdown", ClientMessage{Type: TypeSetQuickCountdown, Name: config.QuickCountdownBackground}, ""},
+		{"quick countdown invalid", ClientMessage{Type: TypeSetQuickCountdown, Name: "tray"}, CodeInvalidCommand},
+		{"quick countdown missing", ClientMessage{Type: TypeSetQuickCountdown}, CodeInvalidCommand},
 		{"sound on", ClientMessage{Type: TypeSetSound, Enabled: &enabled}, ""},
 		{"sound off", ClientMessage{Type: TypeSetSound, Enabled: &disabled}, ""},
 		{"sound missing", ClientMessage{Type: TypeSetSound}, CodeInvalidCommand},

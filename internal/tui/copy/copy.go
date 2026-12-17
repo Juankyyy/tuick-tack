@@ -431,6 +431,23 @@ const (
 	MiniTimerHint            = Key("minitimer.hint")
 	MiniTimerThemeHint       = Key("minitimer.theme.hint")
 	MiniTimerUnsupported     = Key("minitimer.unsupported")
+	SettingsTitle            = Key("settings.title")
+	SettingsQuickCountdown   = Key("settings.quickcountdown")
+	SettingsOpenTUI          = Key("settings.open.tui")
+	SettingsBackground       = Key("settings.background")
+	SettingsOpenTUINote      = Key("settings.open.tui.note")
+	SettingsBackgroundNote   = Key("settings.background.note")
+	SettingsHint             = Key("settings.hint")
+	SettingsUnsupported      = Key("settings.unsupported")
+	HelpSettings             = Key("help.settings")
+	HelpNarrowSettings       = Key("help.narrow.settings")
+	QuickUsage               = Key("quick.usage")
+	QuickInvalidDuration     = Key("quick.invalid.duration")
+	QuickTimerActive         = Key("quick.timer.active")
+	QuickBusy                = Key("quick.busy")
+	QuickUnsupported         = Key("quick.unsupported")
+	QuickFailed              = Key("quick.failed")
+	QuickStarted             = Key("quick.started")
 	TrayUpdateAvailable      = Key("tray.update.available")
 	TrayUpdateTooltip        = Key("tray.update.tooltip")
 	TrayUpdateCheck          = Key("tray.update.check")
@@ -726,6 +743,7 @@ var texts = map[Key]string{
 	HelpReadableNote:      "only with None background",
 	HelpMiniTimer:         "[M] mini timer",
 	HelpMiniTimerSettings: "[w] mini timer settings",
+	HelpSettings:          "[,] settings",
 	HelpQuit:              "[q] close the TUI",
 	HelpQuitAll:           "[Shift+Q] close the TUI and daemon",
 	HelpTrayNote:          "the tray keeps running",
@@ -739,6 +757,7 @@ var texts = map[Key]string{
 	HelpNarrowDisplay:      "[t] themes · [b] background",
 	HelpNarrowReadable:     "[n] readable bands · [M] mini timer",
 	HelpNarrowMiniTimer:    "[w] mini timer settings",
+	HelpNarrowSettings:     "[,] settings",
 	HelpNarrowQuit:         "[q] quit · [Esc] close help",
 	HelpNarrowQuitAll:      "[Shift+Q] quit everything",
 
@@ -858,6 +877,21 @@ var texts = map[Key]string{
 	MiniTimerHint:            "[↑/↓] select  [Enter] change",
 	MiniTimerThemeHint:       "[←/→] preview  [Enter] apply",
 	MiniTimerUnsupported:     "Mini timer settings require a newer daemon",
+	SettingsTitle:            "Settings",
+	SettingsQuickCountdown:   "Quick countdown",
+	SettingsOpenTUI:          "Open TUI",
+	SettingsBackground:       "Run in background",
+	SettingsOpenTUINote:      "tuicktack 5m opens the TUI",
+	SettingsBackgroundNote:   "tuicktack 5m runs in the background",
+	SettingsHint:             "[←/→] change  [Esc] close",
+	SettingsUnsupported:      "Settings require a newer daemon",
+	QuickUsage:               "usage: tuicktack DURATION  (for example tuicktack 5m)",
+	QuickInvalidDuration:     "Invalid duration. Use 25, 12:30, 90s or 1h30m.",
+	QuickTimerActive:         "A countdown is already running or paused; it was left unchanged.",
+	QuickBusy:                "Tuick-Tack is busy updating; try again in a moment.",
+	QuickUnsupported:         "The running Tuick-Tack daemon does not support quick countdowns. Quit it and try again.",
+	QuickFailed:              "Could not start the countdown: %v",
+	QuickStarted:             "Started %s countdown.",
 	TrayUpdateAvailable:      "Update available: %s",
 	TrayUpdateTooltip:        "Open the release page",
 	TrayUpdateCheck:          "Check for updates",

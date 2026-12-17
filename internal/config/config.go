@@ -18,7 +18,7 @@ import (
 
 const (
 	// Version is the schema version understood by this build.
-	Version = 9
+	Version = 10
 	// MaxPresets is the maximum number of stored presets.
 	MaxPresets = 16
 	// MinSeconds and MaxSeconds bound a preset or countdown.
@@ -26,6 +26,15 @@ const (
 	MaxSeconds = 86400
 	// MaxLabelRunes bounds preset labels and countdown names.
 	MaxLabelRunes = 32
+)
+
+// Quick countdown presentation modes stored in config.json.
+const (
+	QuickCountdownOpenTUI    = "open_tui"
+	QuickCountdownBackground = "background"
+
+	// DefaultQuickCountdown opens the TUI after a terminal duration command.
+	DefaultQuickCountdown = QuickCountdownOpenTUI
 )
 
 // Sound names are stable identifiers stored in config.json.
@@ -168,6 +177,7 @@ type Config struct {
 	Theme                string          `json:"theme"`
 	Background           string          `json:"background"`
 	ReadableText         bool            `json:"readable_text"`
+	QuickCountdown       string          `json:"quick_countdown"`
 	MiniTimer            bool            `json:"mini_timer"`
 	MiniTimerPrimaryOnly bool            `json:"mini_timer_primary_only,omitempty"`
 	MiniTimerFullscreen  bool            `json:"mini_timer_fullscreen,omitempty"`
@@ -202,14 +212,15 @@ func (c *Config) SetMiniTimerSettings(s MiniTimerSettings) {
 // Default returns a fresh default configuration.
 func Default() Config {
 	return Config{
-		Version:      Version,
-		Theme:        DefaultTheme,
-		Background:   DefaultBackground,
-		ReadableText: true,
-		MiniTimer:    true,
-		Sound:        true,
-		SoundName:    DefaultSound,
-		Volume:       DefaultVolume,
+		Version:        Version,
+		Theme:          DefaultTheme,
+		Background:     DefaultBackground,
+		ReadableText:   true,
+		QuickCountdown: DefaultQuickCountdown,
+		MiniTimer:      true,
+		Sound:          true,
+		SoundName:      DefaultSound,
+		Volume:         DefaultVolume,
 		Presets: []Preset{
 			{ID: "p5", Label: "5 min", Seconds: 300},
 			{ID: "p10", Label: "10 min", Seconds: 600},
@@ -241,6 +252,20 @@ func ValidTheme(name string) bool {
 		}
 	}
 	return false
+}
+
+// ValidQuickCountdown reports whether name is a supported presentation mode
+// for terminal duration commands.
+func ValidQuickCountdown(name string) bool {
+	return name == QuickCountdownOpenTUI || name == QuickCountdownBackground
+}
+
+// NextQuickCountdown returns the other terminal command mode.
+func NextQuickCountdown(name string) string {
+	if name == QuickCountdownBackground {
+		return QuickCountdownOpenTUI
+	}
+	return QuickCountdownBackground
 }
 
 // ValidBackground reports whether name is a supported ambient background.
@@ -325,6 +350,8 @@ func ValidPresetID(id string) bool {
 // library, so the three old identifiers map to their closest replacements.
 // Version 9 adds overlay options. Their zero values are automatic display,
 // fullscreen off and the TUI theme; the existing mini_timer switch is retained.
+// Version 10 adds the terminal duration command presentation, which opens the
+// TUI by default.
 func Migrate(c Config) (Config, bool) {
 	if c.Version >= Version {
 		return c, false
@@ -355,6 +382,9 @@ func Migrate(c Config) (Config, bool) {
 	if c.Version < 9 {
 		c.SetMiniTimerSettings(MiniTimerSettings{Enabled: c.MiniTimer})
 	}
+	if c.Version < 10 {
+		c.QuickCountdown = DefaultQuickCountdown
+	}
 	c.Version = Version
 	return c, true
 }
@@ -369,6 +399,9 @@ func Validate(c Config) error {
 	}
 	if c.MiniTimerTheme != "" && !ValidTheme(c.MiniTimerTheme) {
 		return fmt.Errorf("unknown mini timer theme %q", c.MiniTimerTheme)
+	}
+	if !ValidQuickCountdown(c.QuickCountdown) {
+		return fmt.Errorf("unknown quick countdown mode %q", c.QuickCountdown)
 	}
 	if !ValidBackground(c.Background) {
 		return fmt.Errorf("unknown background %q", c.Background)
@@ -414,6 +447,10 @@ func Normalize(c Config) Config {
 		// A v5 file edited by hand may lose the field; keep the rest of the
 		// settings instead of backing up the whole config.
 		c.Background = DefaultBackground
+	}
+	if c.QuickCountdown == "" {
+		// A hand-edited current file may omit the mode; keep its other settings.
+		c.QuickCountdown = DefaultQuickCountdown
 	}
 	for i := range c.Presets {
 		c.Presets[i].Label = strings.TrimSpace(c.Presets[i].Label)

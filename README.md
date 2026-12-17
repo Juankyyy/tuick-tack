@@ -26,7 +26,8 @@ Presets, free-form durations, seven ambient backgrounds, a sound pack with volum
   Windows Settings. No administrator rights.
   Select **Add the tuicktack command to your user PATH** to run `tuicktack` from any
   folder in PowerShell or Command Prompt. Close and reopen your terminal after setup;
-  the command opens the TUI in the current terminal, or focuses it if it's already open.
+  `tuicktack` opens the TUI in the current terminal, or focuses it if it's already open,
+  and `tuicktack 5m` starts a countdown directly (see [Quick countdown](#quick-countdown)).
 - **Windows portable:** run `tuick-tack.exe` directly. A single file, no installer and no
   dependencies.
 
@@ -103,6 +104,7 @@ validation and QA, and would be announced separately from the Windows releases.
 | **Readable `none`** | With `none`, the text that floats over the terminal gets a tight black backing, so it stays legible on white, acrylic or a background image. Press `n` to turn the bands off; they only exist with `none`. |
 | **Remembers the window placement** | Move or resize the terminal and the next TUI opens at the same screen position with the same columns and rows (Windows only). |
 | **Single instance** | Running the executable again focuses the open TUI; it never duplicates the daemon. |
+| **Quick countdown** | `tuicktack 5m` starts a countdown from any terminal: open the TUI in the current tab or run it in the background. Press `,` for **Settings** to choose; the default is **Open TUI**. |
 | **Installer (Windows)** | Per-user install in `Documents\tuick-tack`, Start Menu shortcut, uninstaller; no admin. |
 | **Portable** | One executable, no installer, no admin, no cgo. |
 | **In-app updates** | Check with `u`; installs with the setup or downloads the portable `.exe`. |
@@ -113,13 +115,14 @@ validation and QA, and would be announced separately from the Windows releases.
 | Context | Keys |
 |---|---|
 | Idle | Digits, `:`, `h`, `m`, `s` type a duration; `Backspace` deletes; `Enter` starts |
-| Idle | `←` `→` select a preset; `p` presets; `t` themes; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `u` check/install update; `?` help; `q` close |
-| Running | `Space` pause; `←` `→` move between the buttons; `Enter` press the focused button; `Esc` confirm cancel; `+` / `-` ±1 min; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `?` help; `q` close |
-| Paused | `Space` resume; `←` `→` move between the buttons; `Enter` press the focused button; `Esc` confirm cancel; `+` / `-` ±1 min; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `?` help |
-| Finished | `r` repeat; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `Enter` / `Esc` close the celebration (it also closes itself after 10 s) |
+| Idle | `←` `→` select a preset; `p` presets; `t` themes; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `,` settings; `u` check/install update; `?` help; `q` close |
+| Running | `Space` pause; `←` `→` move between the buttons; `Enter` press the focused button; `Esc` confirm cancel; `+` / `-` ±1 min; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `,` settings; `?` help; `q` close |
+| Paused | `Space` resume; `←` `→` move between the buttons; `Enter` press the focused button; `Esc` confirm cancel; `+` / `-` ±1 min; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `,` settings; `?` help |
+| Finished | `r` repeat; `b` background; `n` readable bands; `v` sound settings; `m` mute; `s` statistics; `M` mini timer; `,` settings; `Enter` / `Esc` close the celebration (it also closes itself after 10 s) |
 | Statistics | `←` `→` or `Tab` switch section; `1`–`4` jump; `t` range in the overview (7/30/90 days or all time); `↑` `↓` `PgUp` `PgDn` `Home` `End` or the wheel scroll; hovering a day in the activity heatmap shows its detail; `Esc` or `s` close |
 | Themes panel | `↑` `↓` preview; `PgUp` `PgDn` `Home` `End` or the wheel move; `Enter` apply; `Esc` cancel |
 | Sound panel | `↑` `↓` select the sound; `←` `→` volume ±5%; `Space` preview; `m` mute; `Esc` close |
+| Settings | `←` `→`, `Enter` or `Space` toggle **Quick countdown**; `,` or `Esc` close. `w` keeps opening Mini timer settings. |
 | Presets panel | `↑` `↓` move; `Tab` actions; `←` `→` choose an action; `Enter` start or run; `a` add; `e` edit; `d` delete; `r` restore defaults; `Esc` close |
 | Form | `Tab` next field; `Enter` save; `Esc` cancel |
 | Update dialog | `Tab` switches setup/portable; `←` `→` actions; `↑` `↓` `PgUp` `PgDn` `Home` `End` or the wheel scroll the release notes; `Enter` run; `g` GitHub; `Esc` later |
@@ -135,6 +138,34 @@ The accepted range is one second to 24 hours.
 > `v` opens the sound panel from any screen. `M` toggles the Windows mini timer in the main
 > screens (idle, running, paused and finished). `q` leaves the daemon running; use `Shift+Q`
 > to close the TUI and the daemon together.
+
+## Quick countdown
+
+With the installer's `tuicktack` command on your PATH, pass a duration to start a countdown
+without opening the app first:
+
+```powershell
+tuicktack 5m
+tuicktack 1h30m
+tuicktack 12:30
+```
+
+It uses the same duration formats as the TUI input (`25`, `12:30`, `90s`, `1h30m`,
+`1:02:03`, from one second to 24 hours). An invalid duration or extra argument prints an
+error without starting the daemon or opening the TUI.
+
+- **Open TUI** (default): starts the countdown, then opens the TUI in the same terminal tab,
+  or focuses the TUI if one is already open.
+- **Run in background:** starts the countdown, prints a confirmation and returns to the
+  prompt. The tray, sound and mini timer keep working with their current settings.
+
+Choose the mode in the TUI with `,` to open **Settings** and toggle **Quick countdown**.
+`w` continues to open **Mini timer** settings. The choice is saved in
+`quick_countdown` (`open_tui` or `background`) and applies only to terminal commands that
+include a duration; `tuicktack` without arguments still opens the TUI.
+
+Both modes refuse to replace a countdown that is already running or paused: the command
+reports that the active countdown was left unchanged and exits with an error.
 
 ## Tray
 
@@ -218,10 +249,11 @@ see `SPEC.md` §8.
 
 ```json
 {
-  "version": 9,
+  "version": 10,
   "theme": "catppuccin",
   "background": "aurora",
   "readable_text": true,
+  "quick_countdown": "open_tui",
   "mini_timer": true,
   "sound": true,
   "sound_name": "digital",
@@ -238,16 +270,18 @@ see `SPEC.md` §8.
 ```
 
 The daemon is the only writer and writes atomically. A corrupt config is backed up as
-`config.bad-<timestamp>.json` and replaced with defaults. Older configs are migrated to version 9:
+`config.bad-<timestamp>.json` and replaced with defaults. Older configs are migrated to version 10:
 version 1 gets Digital at 80%; versions 2 and 3 keep their sound, volume and size; versions 1–4
 start with the original Aurora background; versions 1–5 enable `readable_text`; versions 1–6
 enable the mini timer. The original themes migrate to the library: Midnight becomes Catppuccin,
 Ember becomes Ristretto and Mono becomes Vantablack. The window position stays unset until you
 move the TUI. Version 9 preserves the existing `mini_timer` switch and adds optional
-`mini_timer_primary_only`, `mini_timer_fullscreen` and `mini_timer_theme` preferences.
+`mini_timer_primary_only`, `mini_timer_fullscreen` and `mini_timer_theme` preferences. Version 10
+adds `quick_countdown` (`open_tui` by default, or `background` for terminal duration commands).
 
 `readable_text` defaults to `true` and controls the black reading bands used by `none`; `n`
-toggles it.
+toggles it. `quick_countdown` defaults to `open_tui` and is changed only through the daemon's
+**Settings** panel (`,` in the TUI) or its configuration command.
 
 The remembered size is columns by rows and the position is the window's top-left in screen
 pixels. Both are restored when the TUI starts, including in Windows Terminal; terminals that
@@ -299,6 +333,7 @@ tuick-tack --install-startup
 tuick-tack --uninstall-startup
 tuick-tack --daemon            # background daemon with a console (development)
 tuick-tack --daemon --hidden   # daemon without a console (used by autostart)
+tuick-tack 5m                  # start a countdown (Open TUI or background per Settings)
 ```
 
 ## Updates
@@ -392,7 +427,7 @@ Feedback and safety:
   Statistics tab is a view over that summary and adds no timer truth of its own.
 
 ```text
-cmd/tuick-tack        single entrypoint: TUI, daemon (--daemon) and update helper
+cmd/tuick-tack        single entrypoint: TUI, quick countdown (DURATION), daemon (--daemon) and update helper
 internal/             engine, IPC, config, daemon, tray, minitimer, TUI, stats, update, install metadata
 macos/                frozen Info.plist, launcher and README for Tuick-Tack.app
 installer/            Inno Setup script and branded wizard images (Windows)

@@ -33,6 +33,51 @@ func TestDefault(t *testing.T) {
 	if c.Version != Version || c.SoundName != DefaultSound || c.Volume != DefaultVolume {
 		t.Fatalf("unexpected sound defaults: %+v", c)
 	}
+	if c.QuickCountdown != DefaultQuickCountdown || DefaultQuickCountdown != QuickCountdownOpenTUI {
+		t.Fatalf("quick countdown default = %q, want %q", c.QuickCountdown, DefaultQuickCountdown)
+	}
+}
+
+func TestQuickCountdownModes(t *testing.T) {
+	if !ValidQuickCountdown(QuickCountdownOpenTUI) || !ValidQuickCountdown(QuickCountdownBackground) {
+		t.Fatal("both quick countdown modes must be valid")
+	}
+	for _, bad := range []string{"", "tray", "OpenTUI"} {
+		if ValidQuickCountdown(bad) {
+			t.Errorf("ValidQuickCountdown(%q) = true, want false", bad)
+		}
+	}
+	if got := NextQuickCountdown(QuickCountdownOpenTUI); got != QuickCountdownBackground {
+		t.Errorf("NextQuickCountdown(open_tui) = %q", got)
+	}
+	if got := NextQuickCountdown(QuickCountdownBackground); got != QuickCountdownOpenTUI {
+		t.Errorf("NextQuickCountdown(background) = %q", got)
+	}
+	if got := NextQuickCountdown("unknown"); got != QuickCountdownBackground {
+		t.Errorf("NextQuickCountdown(unknown) = %q", got)
+	}
+}
+
+func TestMigrateV9AddsOpenTUIQuickCountdown(t *testing.T) {
+	c := Default()
+	c.Version = 9
+	c.QuickCountdown = ""
+	c.Theme = ThemeNord
+	c.Sound = false
+	c.MiniTimer = false
+	got, changed := Migrate(c)
+	if !changed || got.Version != Version {
+		t.Fatalf("Migrate(v9) changed=%v version=%d, want changed to %d", changed, got.Version, Version)
+	}
+	if got.QuickCountdown != QuickCountdownOpenTUI {
+		t.Fatalf("v9 migration quick_countdown = %q, want %q", got.QuickCountdown, QuickCountdownOpenTUI)
+	}
+	if got.Theme != ThemeNord || got.Sound || got.MiniTimer || got.MiniTimerSettings() != (MiniTimerSettings{}) {
+		t.Fatalf("v9 migration changed existing settings: %+v", got)
+	}
+	if err := Validate(got); err != nil {
+		t.Fatalf("migrated config invalid: %v", err)
+	}
 }
 
 func TestThemeCatalog(t *testing.T) {
@@ -115,6 +160,8 @@ func TestValidate(t *testing.T) {
 		{"bad version", func(c *Config) { c.Version = Version + 1 }, false},
 		{"bad theme", func(c *Config) { c.Theme = "neon" }, false},
 		{"bad background", func(c *Config) { c.Background = "neon" }, false},
+		{"quick countdown background", func(c *Config) { c.QuickCountdown = QuickCountdownBackground }, true},
+		{"bad quick countdown", func(c *Config) { c.QuickCountdown = "tray" }, false},
 		{"bad sound", func(c *Config) { c.SoundName = "airhorn" }, false},
 		{"low volume", func(c *Config) { c.Volume = -1 }, false},
 		{"high volume", func(c *Config) { c.Volume = 101 }, false},
@@ -237,12 +284,13 @@ func TestLoadMigratesV1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `"version": 9`) ||
+	if !strings.Contains(string(data), `"version": 10`) ||
 		!strings.Contains(string(data), `"background": "aurora"`) ||
 		!strings.Contains(string(data), `"readable_text": true`) ||
+		!strings.Contains(string(data), `"quick_countdown": "open_tui"`) ||
 		!strings.Contains(string(data), `"mini_timer": true`) ||
 		!strings.Contains(string(data), `"sound_name": "digital"`) {
-		t.Fatalf("migrated file not written as v9: %s", data)
+		t.Fatalf("migrated file not written as v10: %s", data)
 	}
 }
 
@@ -431,7 +479,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	}
 	if got.Theme != ThemeRistretto || got.Sound || len(got.Presets) != 4 ||
 		got.Background != BackgroundStars || got.ReadableText || got.MiniTimerSettings() != c.MiniTimerSettings() ||
-		got.SoundName != SoundMarimba || got.Volume != 35 ||
+		got.QuickCountdown != c.QuickCountdown || got.SoundName != SoundMarimba || got.Volume != 35 ||
 		got.WindowWidth != 140 || got.WindowHeight != 45 ||
 		got.WindowPosition == nil || got.WindowPosition.X != -120 ||
 		got.WindowPosition.Y != 100 {
@@ -549,6 +597,18 @@ func TestNormalizeFillsMissingBackground(t *testing.T) {
 	got := Normalize(c)
 	if got.Background != DefaultBackground {
 		t.Fatalf("background = %q, want %q", got.Background, DefaultBackground)
+	}
+	if err := Validate(got); err != nil {
+		t.Fatalf("normalized config invalid: %v", err)
+	}
+}
+
+func TestNormalizeFillsMissingQuickCountdown(t *testing.T) {
+	c := Default()
+	c.QuickCountdown = ""
+	got := Normalize(c)
+	if got.QuickCountdown != DefaultQuickCountdown {
+		t.Fatalf("quick_countdown = %q, want %q", got.QuickCountdown, DefaultQuickCountdown)
 	}
 	if err := Validate(got); err != nil {
 		t.Fatalf("normalized config invalid: %v", err)

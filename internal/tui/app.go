@@ -39,6 +39,7 @@ const (
 	modalSound
 	modalTheme
 	modalMiniTimer
+	modalSettings
 	modalUpdate
 	modalStats
 )
@@ -103,6 +104,7 @@ const (
 	hitSoundMute
 	hitSoundClose
 	hitMiniTimerRow
+	hitSettingsRow
 	hitThemeRow
 	hitThemeApply
 	hitThemeClose
@@ -193,8 +195,9 @@ type Model struct {
 	backgroundSupported bool
 	// readableSupported is true when the daemon's config carries readable_text,
 	// so set_readable_text is safe to send.
-	readableSupported  bool
-	miniTimerSupported bool
+	readableSupported       bool
+	miniTimerSupported      bool
+	quickCountdownSupported bool
 
 	width, height int
 	hits          []hitbox
@@ -667,15 +670,28 @@ func (m *Model) applyConfig(cfg protocol.ConfigMessage) {
 	if cfg.ReadableText != nil {
 		readable = *cfg.ReadableText
 	}
+	quickCountdown := m.cfg.QuickCountdown
+	if quickCountdown == "" {
+		quickCountdown = config.DefaultQuickCountdown
+	}
+	quickCountdownSupported := cfg.QuickCountdown != nil && config.ValidQuickCountdown(*cfg.QuickCountdown)
+	if cfg.QuickCountdown != nil {
+		if config.ValidQuickCountdown(*cfg.QuickCountdown) {
+			quickCountdown = *cfg.QuickCountdown
+		} else {
+			quickCountdown = config.DefaultQuickCountdown
+		}
+	}
 	c := config.Config{
-		Version:      config.Version,
-		Theme:        cfg.Theme,
-		Background:   background,
-		ReadableText: readable,
-		Sound:        cfg.Sound,
-		SoundName:    cfg.SoundName,
-		Volume:       cfg.Volume,
-		Presets:      append([]config.Preset(nil), cfg.Presets...),
+		Version:        config.Version,
+		Theme:          cfg.Theme,
+		Background:     background,
+		ReadableText:   readable,
+		QuickCountdown: quickCountdown,
+		Sound:          cfg.Sound,
+		SoundName:      cfg.SoundName,
+		Volume:         cfg.Volume,
+		Presets:        append([]config.Preset(nil), cfg.Presets...),
 	}
 	if !config.ValidTheme(c.Theme) {
 		c.Theme = config.DefaultTheme
@@ -692,7 +708,11 @@ func (m *Model) applyConfig(cfg protocol.ConfigMessage) {
 	}
 	m.backgroundSupported = supported
 	m.readableSupported = readableSupported
+	m.quickCountdownSupported = quickCountdownSupported
 	m.miniTimerSupported = platformMiniTimer && cfg.MiniTimer != nil
+	if !quickCountdownSupported && m.modal == modalSettings {
+		m.closeModal()
+	}
 	if m.miniTimerSupported {
 		c.SetMiniTimerSettings(*cfg.MiniTimer)
 	} else if m.modal == modalMiniTimer {
@@ -1419,7 +1439,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		switch text {
-		case "p", "v", "w", "s", "b", "?":
+		case "p", "v", "w", "s", "b", "?", ",":
 			return nil
 		}
 	} else {
@@ -1429,6 +1449,10 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		if text == "q" {
 			m.Close()
 			return tea.Quit
+		}
+		if text == "," {
+			m.openSettings()
+			return nil
 		}
 		if text == "w" && platformMiniTimer {
 			m.openMiniTimer()
@@ -1675,6 +1699,8 @@ func (m *Model) handleModalKey(key tea.Key) tea.Cmd {
 		return m.handleThemeKey(key)
 	case modalMiniTimer:
 		return m.handleMiniTimerKey(key)
+	case modalSettings:
+		return m.handleSettingsKey(key)
 	case modalUpdate:
 		return m.handleUpdateKey(key)
 	case modalStats:
@@ -2030,6 +2056,8 @@ func (m *Model) performHit(hit hitbox) tea.Cmd {
 		if hit.index != miniTimerThemeRow {
 			return m.changeMiniTimerRow()
 		}
+	case hitSettingsRow:
+		return m.toggleQuickCountdown()
 	case hitThemeRow:
 		if hit.index >= 0 && hit.index < len(config.Themes) {
 			m.themeCursor = hit.index

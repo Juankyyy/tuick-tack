@@ -1095,6 +1095,8 @@ func (m *Model) drawModal(c *canvas.Canvas, base rect) {
 		m.drawThemes(c, base)
 	case modalMiniTimer:
 		m.drawMiniTimer(c, base)
+	case modalSettings:
+		m.drawSettings(c, base)
 	case modalUpdate:
 		m.drawUpdate(c, base)
 	case modalStats:
@@ -1169,6 +1171,7 @@ var helpColumns = [2][]helpLine{
 		{helpLineRow, copy.HelpBackground},
 		{helpLineRow, copy.HelpReadable},
 		{helpLineSubNote, copy.HelpReadableNote},
+		{helpLineRow, copy.HelpSettings},
 	},
 }
 
@@ -1193,18 +1196,19 @@ var helpNarrow = []helpLine{
 	{helpLineHeading, copy.HelpSectionDisplay},
 	{helpLineHint, copy.HelpNarrowDisplay},
 	{helpLineHint, copy.HelpNarrowReadable},
+	{helpLineHint, copy.HelpNarrowSettings},
 	{helpLineHint, copy.HelpNarrowQuit},
 	{helpLineHint, copy.HelpNarrowQuitAll},
 }
 
 const (
 	helpWideW    = 76
-	helpWideH    = 20
+	helpWideH    = 21
 	helpLeftCol  = 3
 	helpRightCol = 39
 	helpKeyGap   = 10
 	helpNarrowW  = 44
-	helpNarrowH  = 18
+	helpNarrowH  = 19
 )
 
 func (m *Model) drawHelp(c *canvas.Canvas, base rect) {

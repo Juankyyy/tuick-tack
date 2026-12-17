@@ -20,17 +20,20 @@ const Version = buildinfo.Protocol
 
 // Message types.
 const (
-	TypeHello   = "hello"
-	TypeState   = "state"
-	TypeConfig  = "config"
-	TypeError   = "error"
-	TypeStart   = "start"
-	TypePause   = "pause"
-	TypeResume  = "resume"
-	TypeStop    = "stop"
-	TypeDismiss = "dismiss"
-	TypeRestart = "restart"
-	TypeAdjust  = "adjust"
+	TypeHello  = "hello"
+	TypeState  = "state"
+	TypeConfig = "config"
+	TypeError  = "error"
+	TypeStart  = "start"
+	// TypeStartQuick starts a terminal duration only when no countdown is
+	// active and replies to the requester with the configured presentation.
+	TypeStartQuick = "start_quick"
+	TypePause      = "pause"
+	TypeResume     = "resume"
+	TypeStop       = "stop"
+	TypeDismiss    = "dismiss"
+	TypeRestart    = "restart"
+	TypeAdjust     = "adjust"
 
 	TypePresetAdd             = "preset_add"
 	TypePresetUpdate          = "preset_update"
@@ -51,9 +54,13 @@ const (
 	TypeToggleMiniTimer = "toggle_mini_timer"
 	// TypeSetMiniTimer updates the supplied Windows overlay preferences.
 	TypeSetMiniTimer = "set_mini_timer"
-	TypeSetSound     = "set_sound"
-	TypeGetState     = "get_state"
-	TypeQuitDaemon   = "quit_daemon"
+	// TypeSetQuickCountdown stores how terminal duration commands present the
+	// started countdown: open the TUI or stay in the background. Additive: the
+	// hello's config carries the mode pointer only when supported.
+	TypeSetQuickCountdown = "set_quick_countdown"
+	TypeSetSound          = "set_sound"
+	TypeGetState          = "get_state"
+	TypeQuitDaemon        = "quit_daemon"
 
 	TypeSetSoundName = "set_sound_name"
 	TypeSetVolume    = "set_volume"
@@ -73,6 +80,10 @@ const (
 	// TypeDownloadPortable saves the portable executable in the user's
 	// Downloads folder without restarting the app.
 	TypeDownloadPortable = "download_portable"
+
+	// TypeStartQuickResult is the reply to start_quick and is sent only to the
+	// requester when the countdown started.
+	TypeStartQuickResult = "start_quick_result"
 
 	// TypeUpdate is an additive server message: clients that do not know it
 	// ignore it (see DecodeServer), so it does not require a protocol bump.
@@ -119,6 +130,8 @@ const (
 	CodeInvalidWindowSize   = "invalid_window_size"
 	CodePresetLimit         = "preset_limit"
 	CodePresetNotFound      = "preset_not_found"
+	CodeTimerActive         = "timer_active"
+	CodeBusy                = "busy"
 	CodeUnsupportedProtocol = "unsupported_protocol"
 	CodeConfigWrite         = "config_write_failed"
 	CodeInternal            = "internal"
@@ -148,14 +161,15 @@ type ClientMessage struct {
 // ConfigPayload is the shared preset, theme, background, sound and volume
 // shape.
 type ConfigPayload struct {
-	Presets      []config.Preset           `json:"presets"`
-	Theme        string                    `json:"theme"`
-	Background   string                    `json:"background"`
-	ReadableText *bool                     `json:"readable_text,omitempty"`
-	Sound        bool                      `json:"sound"`
-	SoundName    string                    `json:"sound_name"`
-	Volume       int                       `json:"volume"`
-	MiniTimer    *config.MiniTimerSettings `json:"mini_timer,omitempty"`
+	Presets        []config.Preset           `json:"presets"`
+	Theme          string                    `json:"theme"`
+	Background     string                    `json:"background"`
+	ReadableText   *bool                     `json:"readable_text,omitempty"`
+	QuickCountdown *string                   `json:"quick_countdown,omitempty"`
+	Sound          bool                      `json:"sound"`
+	SoundName      string                    `json:"sound_name"`
+	Volume         int                       `json:"volume"`
+	MiniTimer      *config.MiniTimerSettings `json:"mini_timer,omitempty"`
 }
 
 // MiniTimerPatch changes only the settings the client edited.
@@ -193,6 +207,15 @@ type WindowSizePayload struct {
 	Height   int                    `json:"height"`
 	Position *config.WindowPosition `json:"position,omitempty"`
 }
+
+// StartQuickResultMessage tells the terminal command that the countdown
+// started and which presentation mode the daemon has configured.
+type StartQuickResultMessage struct {
+	Type           string `json:"type"`
+	QuickCountdown string `json:"quick_countdown"`
+}
+
+func (StartQuickResultMessage) isServerMessage() {}
 
 // UpdatePayload is the latest release the daemon knows about. It is carried by
 // the handshake and by the update broadcast. Setup and Portable say which
@@ -411,6 +434,11 @@ func NewHello(appVersion string, c config.Config, upd *UpdatePayload, withWindow
 	return m
 }
 
+// NewStartQuickResult builds the reply to start_quick.
+func NewStartQuickResult(mode string) StartQuickResultMessage {
+	return StartQuickResultMessage{Type: TypeStartQuickResult, QuickCountdown: mode}
+}
+
 // NewUpdate builds the update broadcast.
 func NewUpdate(upd UpdatePayload) UpdateMessage {
 	return UpdateMessage{Type: TypeUpdate, UpdatePayload: upd}
@@ -463,14 +491,16 @@ func NewState(st engine.State) StateMessage {
 // NewConfigPayload copies the configuration into the wire shape.
 func NewConfigPayload(c config.Config) ConfigPayload {
 	readable := c.ReadableText
+	quick := c.QuickCountdown
 	p := ConfigPayload{
-		Presets:      append([]config.Preset(nil), c.Presets...),
-		Theme:        c.Theme,
-		Background:   c.Background,
-		ReadableText: &readable,
-		Sound:        c.Sound,
-		SoundName:    c.SoundName,
-		Volume:       c.Volume,
+		Presets:        append([]config.Preset(nil), c.Presets...),
+		Theme:          c.Theme,
+		Background:     c.Background,
+		ReadableText:   &readable,
+		QuickCountdown: &quick,
+		Sound:          c.Sound,
+		SoundName:      c.SoundName,
+		Volume:         c.Volume,
 	}
 	if runtime.GOOS == "windows" {
 		settings := c.MiniTimerSettings()
@@ -557,6 +587,12 @@ func DecodeServer(data []byte) (ServerMessage, error) {
 			return nil, err
 		}
 		return m, nil
+	case TypeStartQuickResult:
+		var m StartQuickResultMessage
+		if err := json.Unmarshal(data, &m); err != nil {
+			return nil, err
+		}
+		return m, nil
 	case TypeStats:
 		var m StatsMessage
 		if err := json.Unmarshal(data, &m); err != nil {
@@ -581,7 +617,7 @@ func (m ClientMessage) Validate() *ErrorMessage {
 				fmt.Sprintf("protocol %d is not supported (need %d)", m.Protocol, Version))
 		}
 		return nil
-	case TypeStart:
+	case TypeStart, TypeStartQuick:
 		if !config.ValidSeconds(m.Seconds) {
 			return invalid(CodeInvalidDuration, "duration must be between 1 second and 24 hours")
 		}
@@ -655,6 +691,11 @@ func (m ClientMessage) Validate() *ErrorMessage {
 		}
 		if p.Theme != nil && *p.Theme != "" && !config.ValidTheme(*p.Theme) {
 			return invalid(CodeInvalidTheme, fmt.Sprintf("unknown mini timer theme %q", *p.Theme))
+		}
+		return nil
+	case TypeSetQuickCountdown:
+		if !config.ValidQuickCountdown(m.Name) {
+			return invalid(CodeInvalidCommand, fmt.Sprintf("unknown quick countdown mode %q", m.Name))
 		}
 		return nil
 	case TypeSetSound:
