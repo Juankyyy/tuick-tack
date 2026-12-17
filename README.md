@@ -24,6 +24,9 @@ Presets, free-form durations, seven ambient backgrounds, a sound pack with volum
 - **Windows installer (recommended):** run `tuick-tack-setup.exe`. It installs for your user in
   `Documents\tuick-tack`, adds a Start Menu shortcut and registers an uninstaller in
   Windows Settings. No administrator rights.
+  Select **Add the tuicktack command to your user PATH** to run `tuicktack` from any
+  folder in PowerShell or Command Prompt. Close and reopen your terminal after setup;
+  the command opens the TUI in the current terminal, or focuses it if it's already open.
 - **Windows portable:** run `tuick-tack.exe` directly. A single file, no installer and no
   dependencies.
 

@@ -48,6 +48,7 @@ WizardSmallImageFile={#RepoRoot}\installer\wizard-small.png
 WizardImageStretch=no
 CloseApplications=yes
 RestartApplications=no
+ChangesEnvironment=yes
 VersionInfoVersion={#AppVersion}.0
 VersionInfoProductVersion={#AppVersion}.0
 VersionInfoCompany={#AppPublisher}
@@ -59,10 +60,17 @@ LicenseFile={#RepoRoot}\LICENSE
 [Tasks]
 Name: "autostart"; Description: "Start Tuick-Tack with Windows"; GroupDescription: "Startup:"; Flags: unchecked
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "addtopath"; Description: "{cm:AddToPath}"; GroupDescription: "{cm:CommandLineGroup}"; Flags: unchecked
+
+[CustomMessages]
+AddToPath=Add the tuicktack command to your user PATH
+CommandLineGroup=Command line:
+PathUpdateFailed=Could not update the user PATH for tuicktack. Check your user PATH in Windows Environment Variables.
 
 [Files]
 Source: "{#RepoRoot}\dist\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#RepoRoot}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#RepoRoot}\installer\tuicktack.cmd"; DestDir: "{app}\bin"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Comment: "Your countdown, in the terminal and in the tray."
@@ -75,6 +83,8 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 Filename: "{app}\{#AppExe}"; Parameters: "--uninstall-startup"; Flags: runhidden; RunOnceId: "RemoveAutostart"
 
 [Code]
+#include "user-path.iss"
+
 var
   AutostartWasEnabled: Boolean;
   AutostartTaskFound: Boolean;
@@ -122,4 +132,15 @@ begin
   else
     Exec(ExpandConstant('{app}\{#AppExe}'), '--uninstall-startup', '',
       SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  { Inno's previous-task selection also applies to silent upgrades. }
+  if not ConfigureCommandPath(WizardIsTaskSelected('addtopath')) then
+    ReportPathUpdateFailure;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    if not RemoveOwnedCommandPath then
+      ReportPathUpdateFailure;
 end;
