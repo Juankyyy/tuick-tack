@@ -83,7 +83,7 @@ func TestFinishedTimerResetsAndPublishesIdle(t *testing.T) {
 	d.tickTimer()
 
 	pipe := testEndpoint(t)
-	d.server = ipc.NewServer(pipe, "test", d, true)
+	d.server = ipc.NewServer(pipe, "test", d)
 	if err := d.server.Start(); err != nil {
 		t.Fatalf("start server: %v", err)
 	}
@@ -228,7 +228,7 @@ func TestGetStatsOverPipe(t *testing.T) {
 	}
 
 	pipe := testEndpoint(t)
-	server := ipc.NewServer(pipe, "test", d, true)
+	server := ipc.NewServer(pipe, "test", d)
 	if err := server.Start(); err != nil {
 		t.Fatalf("start server: %v", err)
 	}

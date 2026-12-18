@@ -45,7 +45,6 @@ type Daemon struct {
 	autostart          bool
 	writeAutostart     func(string, bool) error
 	completionNotifier func(pipe, label string, focusKnown bool) error
-	windowGeneration   uint64 // Protected by mu; changed only under configMu.
 
 	// configMu serializes read-modify-save across IPC, the tray and the widget.
 	configMu sync.Mutex
@@ -208,7 +207,7 @@ func Run() int {
 	}
 	d.tray = tray.New(d)
 
-	server := ipc.NewServer(pipe, buildinfo.Version, d, supportsWindowPlacement)
+	server := ipc.NewServer(pipe, buildinfo.Version, d)
 	d.server = server
 	if err := server.Start(); err != nil {
 		logger.Printf("ipc server: %v", err)
@@ -687,7 +686,7 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 			d.setPresentationPreference(c, msg.Type, *msg.Enabled)
 		}
 	case protocol.TypeSetStartup:
-		if supportsWindowPlacement && msg.Enabled != nil {
+		if supportsWindowsSettings && msg.Enabled != nil {
 			d.configMu.Lock()
 			d.setAutostartLocked(c, *msg.Enabled)
 			d.configMu.Unlock()
@@ -695,21 +694,6 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 	case protocol.TypeSetTUIFocus:
 		if c != nil && msg.Enabled != nil {
 			c.SetTUIFocus(msg.FocusSeq, *msg.Enabled)
-		}
-	case protocol.TypeResetWindowPlacement:
-		if c != nil {
-			result := protocol.WindowPlacementResetMessage{Type: protocol.TypeWindowPlacementReset}
-			if supportsWindowPlacement {
-				result.Generation, result.OK = d.resetWindowPlacement()
-				if result.OK {
-					c.SetWindowGeneration(result.Generation)
-				}
-			}
-			c.Send(result)
-			if result.OK && d.server != nil {
-				result.Stale = true
-				d.server.Broadcast(result)
-			}
 		}
 	case protocol.TypeSetSound:
 		if msg.Enabled != nil {
@@ -723,8 +707,6 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 		if msg.Volume != nil {
 			d.setVolume(c, *msg.Volume)
 		}
-	case protocol.TypeSetWindowSize:
-		d.setWindowSize(c, msg.WindowGeneration, msg.Width, msg.Height, msg.Position)
 	case protocol.TypePreviewSound:
 		d.previewSound()
 	case protocol.TypeStopSound:
@@ -1038,57 +1020,6 @@ func (d *Daemon) setVolume(c *ipc.Session, volume int) {
 			d.logger.Printf("preview sound %q: %v", cfg.SoundName, err)
 		}
 	}
-}
-
-// setWindowSize stores the TUI's preferred terminal size and, when pos is not
-// nil, the window position. It is display state for the TUI, so it is saved
-// without a config broadcast or a tray refresh; the next handshake reads it
-// back from d.cfg. Failures only go to the log: a lost window preference must
-// not interrupt the session.
-func (d *Daemon) setWindowSize(c *ipc.Session, generation *uint64, width, height int, pos *config.WindowPosition) {
-	if width < config.MinWindowCols || width > config.MaxWindowCols ||
-		height < config.MinWindowRows || height > config.MaxWindowRows {
-		return
-	}
-	if pos != nil && !config.ValidWindowPosition(*pos) {
-		return
-	}
-	d.configMu.Lock()
-	defer d.configMu.Unlock()
-	if c != nil {
-		from := c.WindowGeneration()
-		if generation != nil {
-			from = *generation
-		}
-		if from != d.windowGeneration {
-			c.Send(protocol.WindowPlacementResetMessage{
-				Type: protocol.TypeWindowPlacementReset, OK: true, Generation: d.windowGeneration, Stale: true,
-			})
-			return
-		}
-	}
-	cfg := d.Config()
-	sameSize := cfg.WindowWidth == width && cfg.WindowHeight == height
-	samePos := pos == nil || (cfg.WindowPosition != nil &&
-		cfg.WindowPosition.X == pos.X && cfg.WindowPosition.Y == pos.Y)
-	if sameSize && samePos {
-		return
-	}
-	cfg.WindowWidth = width
-	cfg.WindowHeight = height
-	if pos != nil {
-		saved := *pos
-		cfg.WindowPosition = &saved
-	}
-	if err := d.store.Save(cfg); err != nil {
-		if d.logger != nil {
-			d.logger.Printf("save window size: %v", err)
-		}
-		return
-	}
-	d.mu.Lock()
-	d.cfg = cfg
-	d.mu.Unlock()
 }
 
 // previewSound plays the current selection even when Sound is off. The tray and

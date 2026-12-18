@@ -19,12 +19,17 @@ const (
 	settingStartup
 	settingTheme
 	settingBackground
-	settingReadable
-	settingReduceMotion
 	settingAdvanced
 	settingSound
 	settingCompletionNotifications
 	settingMiniTimer
+)
+
+type advancedSetting int
+
+const (
+	advancedReadable advancedSetting = iota
+	advancedReduceMotion
 )
 
 var settingsRows = [...]struct {
@@ -35,12 +40,15 @@ var settingsRows = [...]struct {
 	{"", copy.TrayStartup},
 	{copy.SettingsAppearance, copy.SettingsTheme},
 	{"", copy.SettingsBackdrop},
-	{"", copy.SettingsReadable},
-	{"", copy.SettingsReduceMotion},
 	{"", copy.SettingsAdvanced},
 	{copy.SettingsAlerts, copy.SoundTitle},
 	{"", copy.SettingsCompletionNotifications},
 	{copy.SettingsTaskbar, copy.MiniTimerTitle},
+}
+
+var advancedRows = [...]copy.Key{
+	copy.SettingsReadable,
+	copy.SettingsReduceMotion,
 }
 
 func (m *Model) openSettings() {
@@ -49,6 +57,11 @@ func (m *Model) openSettings() {
 	}
 	m.settingsCursor = settingQuickCountdown
 	m.modal = modalSettings
+}
+
+func (m *Model) openSettingsAdvanced() {
+	m.advancedCursor = advancedReadable
+	m.modal = modalSettingsAdvanced
 }
 
 func (m *Model) reportFocus(focused bool) tea.Cmd {
@@ -70,7 +83,7 @@ func (m *Model) sendFocus() tea.Cmd {
 
 func settingOnPlatform(row setting) bool {
 	switch row {
-	case settingStartup, settingAdvanced, settingCompletionNotifications, settingMiniTimer:
+	case settingStartup, settingCompletionNotifications, settingMiniTimer:
 		return platformMiniTimer
 	}
 	return true
@@ -127,10 +140,34 @@ func (m *Model) handleSettingsKey(key tea.Key) tea.Cmd {
 	return nil
 }
 
+func (m *Model) handleSettingsAdvancedKey(key tea.Key) tea.Cmd {
+	last := advancedSetting(len(advancedRows) - 1)
+	switch {
+	case key.Code == tea.KeyEscape:
+		m.closeModal()
+	case key.Code == tea.KeyUp:
+		if m.advancedCursor == 0 {
+			m.advancedCursor = last
+		} else {
+			m.advancedCursor--
+		}
+	case key.Code == tea.KeyDown:
+		if m.advancedCursor == last {
+			m.advancedCursor = 0
+		} else {
+			m.advancedCursor++
+		}
+	case key.Code == tea.KeyLeft || key.Code == tea.KeyRight ||
+		key.Code == tea.KeyEnter || key.Code == tea.KeySpace:
+		return m.changeAdvancedSetting()
+	}
+	return nil
+}
+
 func (m *Model) settingUnavailable(row setting) copy.Key {
 	switch row {
-	case settingQuickCountdown, settingStartup, settingTheme, settingReduceMotion,
-		settingAdvanced, settingSound, settingCompletionNotifications, settingMiniTimer:
+	case settingQuickCountdown, settingStartup, settingTheme, settingSound,
+		settingCompletionNotifications, settingMiniTimer:
 		if !m.connected {
 			return copy.ErrorOffline
 		}
@@ -144,14 +181,6 @@ func (m *Model) settingUnavailable(row setting) copy.Key {
 		if m.startup == nil {
 			return copy.SettingsUnsupported
 		}
-	case settingReduceMotion:
-		if !m.reduceMotionSupported {
-			return copy.SettingsUnsupported
-		}
-	case settingAdvanced:
-		if !m.windowResetSupported {
-			return copy.SettingsUnsupported
-		}
 	case settingCompletionNotifications:
 		if !m.completionNotificationsSupported {
 			return copy.SettingsUnsupported
@@ -159,10 +188,6 @@ func (m *Model) settingUnavailable(row setting) copy.Key {
 	case settingMiniTimer:
 		if !m.miniTimerSupported {
 			return copy.SettingsUnsupported
-		}
-	case settingReadable:
-		if !m.noneBackground() {
-			return copy.HelpReadableNote
 		}
 	}
 	return ""
@@ -194,14 +219,9 @@ func (m *Model) changeSetting(delta int, openPanel bool) tea.Cmd {
 			}
 		}
 		return m.changeBackground(name)
-	case settingReadable:
-		return m.toggleReadableText()
-	case settingReduceMotion:
-		enabled := !m.cfg.ReduceMotion
-		return m.send(protocol.ClientMessage{Type: protocol.TypeSetReduceMotion, Enabled: &enabled})
 	case settingAdvanced:
 		if openPanel {
-			m.modal = modalSettingsAdvanced
+			m.openSettingsAdvanced()
 		}
 	case settingSound:
 		if openPanel {
@@ -214,6 +234,33 @@ func (m *Model) changeSetting(delta int, openPanel bool) tea.Cmd {
 		if openPanel {
 			m.openMiniTimer()
 		}
+	}
+	return nil
+}
+
+func (m *Model) advancedSettingUnavailable(row advancedSetting) copy.Key {
+	switch row {
+	case advancedReduceMotion:
+		if !m.connected {
+			return copy.ErrorOffline
+		}
+		if !m.reduceMotionSupported {
+			return copy.SettingsUnsupported
+		}
+	}
+	return ""
+}
+
+func (m *Model) changeAdvancedSetting() tea.Cmd {
+	if m.advancedSettingUnavailable(m.advancedCursor) != "" {
+		return nil
+	}
+	switch m.advancedCursor {
+	case advancedReadable:
+		return m.toggleReadableText()
+	case advancedReduceMotion:
+		enabled := !m.cfg.ReduceMotion
+		return m.send(protocol.ClientMessage{Type: protocol.TypeSetReduceMotion, Enabled: &enabled})
 	}
 	return nil
 }
@@ -232,53 +279,190 @@ func (m *Model) quickCountdownNote() string {
 	return copy.T(copy.SettingsOpenTUINote)
 }
 
-func (m *Model) drawSettings(c *canvas.Canvas, base rect) {
-	r := m.modalRect(base, 56, 22)
-	m.drawOverlay(c, r, copy.T(copy.SettingsTitle))
+type settingsLineKind int
 
-	x, y, w := r.x+2, r.y+2+(r.h-20)/2, r.w-4
-	highlight := canvas.Full(m.pal.Accent, theme.Lerp(m.pal.Panel, m.pal.Accent, 0.15))
+const (
+	settingsLineBlank settingsLineKind = iota
+	settingsLineGroup
+	settingsLineRow
+)
+
+type settingsLine struct {
+	kind     settingsLineKind
+	group    string
+	label    string
+	value    string
+	selected bool
+	muted    bool
+	action   hitAction
+	index    int
+}
+
+func (m *Model) settingsLines() []settingsLine {
+	lines := make([]settingsLine, 0, len(settingsRows)+4)
 	for i, row := range settingsRows {
 		id := setting(i)
 		if !settingOnPlatform(id) {
 			continue
 		}
 		if row.group != "" {
-			c.Text(x, y, copy.T(row.group), canvas.Fg(m.pal.Muted))
-			y++
+			if len(lines) > 0 {
+				lines = append(lines, settingsLine{kind: settingsLineBlank})
+			}
+			lines = append(lines, settingsLine{kind: settingsLineGroup, group: copy.T(row.group)})
 		}
-		style := canvas.Fg(m.pal.Text)
-		if id == m.settingsCursor {
-			c.Fill(x, y, w, 1, highlight)
-			style = highlight
-		}
+		unavailable := m.settingUnavailable(id) != ""
 		value := m.settingValue(id)
-		if m.settingUnavailable(id) != "" {
-			if id != settingReadable {
-				value = copy.T(copy.SettingsUnavailable)
-			}
-			if id != m.settingsCursor {
-				style = canvas.Fg(m.pal.Muted)
+		if unavailable {
+			value = copy.T(copy.SettingsUnavailable)
+		}
+		lines = append(lines, settingsLine{
+			kind:     settingsLineRow,
+			label:    copy.T(row.label),
+			value:    value,
+			selected: id == m.settingsCursor,
+			muted:    unavailable && id != m.settingsCursor,
+			action:   hitSettingsRow,
+			index:    i,
+		})
+	}
+	return lines
+}
+
+func (m *Model) advancedLines() []settingsLine {
+	lines := []settingsLine{{kind: settingsLineGroup, group: copy.T(copy.SettingsAppearance)}}
+	for i, label := range advancedRows {
+		id := advancedSetting(i)
+		unavailable := m.advancedSettingUnavailable(id) != ""
+		value := m.advancedSettingValue(id)
+		if unavailable {
+			value = copy.T(copy.SettingsUnavailable)
+		}
+		lines = append(lines, settingsLine{
+			kind:     settingsLineRow,
+			label:    copy.T(label),
+			value:    value,
+			selected: id == m.advancedCursor,
+			muted:    unavailable && id != m.advancedCursor,
+			action:   hitAdvancedRow,
+			index:    i,
+		})
+	}
+	return lines
+}
+
+func (m *Model) drawSettings(c *canvas.Canvas, base rect) {
+	m.drawSettingsPanel(c, base, 56, 22, copy.T(copy.SettingsTitle),
+		m.settingsLines(), m.settingsNote(), copy.SettingsCloseHint, copy.Close)
+}
+
+func (m *Model) drawSettingsAdvanced(c *canvas.Canvas, base rect) {
+	m.drawSettingsPanel(c, base, 56, 11, copy.T(copy.SettingsAdvancedTitle),
+		m.advancedLines(), m.advancedNote(), copy.SettingsBackHint, copy.Back)
+}
+
+func (m *Model) drawSettingsPanel(c *canvas.Canvas, base rect, modalW, modalH int, title string,
+	lines []settingsLine, note string, closeHint, closeLabel copy.Key) {
+	r := m.modalRect(base, modalW, modalH)
+	m.drawOverlay(c, r, title)
+
+	x, w := r.x+2, r.w-4
+	right := x + w - 1
+	noteY := r.y + r.h - 4
+	hintY := r.y + r.h - 3
+	closeY := r.y + r.h - 2
+	top := r.y + 2
+	available := noteY - top
+	if len(lines) >= available {
+		// The compact 48x22/48x23 layouts cannot fit the group gaps plus a
+		// blank row above the footer. Keep the headings and rules, but drop
+		// only the blank rows between groups so the footer never touches the
+		// content.
+		compact := make([]settingsLine, 0, len(lines))
+		for _, line := range lines {
+			if line.kind != settingsLineBlank {
+				compact = append(compact, line)
 			}
 		}
-		label := copy.T(row.label)
-		c.Text(x+1, y, label, style)
-		value = fitText(value, w-canvas.Width(label)-4)
-		c.Text(x+w-1-canvas.Width(value), y, value, style)
-		m.addHit(x, y, w, 1, hitSettingsRow, i)
-		y++
+		lines = compact
+	}
+	if extra := available - len(lines); extra > 0 {
+		top += extra / 2
 	}
 
-	if note := m.settingsNote(); note != "" {
-		c.Text(x, r.y+r.h-4, fitText(note, w), canvas.Fg(m.pal.Muted))
+	const labelIndent = 2
+	labelX := x + labelIndent
+	labelWidth := right - labelX + 1
+	highlight := canvas.Full(m.pal.Accent, theme.Lerp(m.pal.Panel, m.pal.Accent, 0.16))
+	labelStyle := canvas.Fg(m.pal.Text)
+	valueStyle := canvas.Fg(m.pal.Text)
+	rowHighlight := highlight
+	rowHighlight.Bold = true
+	groupStyle := canvas.Style{FG: m.pal.Accent2, HasFG: true, Bold: true}
+	ruleStyle := canvas.Fg(theme.Lerp(m.pal.Panel, m.pal.Accent2, 0.32))
+
+	for i, line := range lines {
+		y := top + i
+		if y >= noteY {
+			break
+		}
+		switch line.kind {
+		case settingsLineBlank:
+			continue
+		case settingsLineGroup:
+			group := fitText(line.group, w)
+			c.Text(x, y, group, groupStyle)
+			for rx := x + canvas.Width(group) + 2; rx < x+w; rx++ {
+				c.Set(rx, y, '─', ruleStyle)
+			}
+		case settingsLineRow:
+			labelColor, valueColor := labelStyle, valueStyle
+			marker := ' '
+			markerStyle := canvas.Fg(m.pal.Accent)
+			if line.muted {
+				labelColor = canvas.Fg(m.pal.Muted)
+				valueColor = canvas.Fg(m.pal.Muted)
+			}
+			if line.selected {
+				c.Fill(x, y, w, 1, highlight)
+				labelColor = rowHighlight
+				valueColor = highlight
+				marker = '›'
+				markerStyle = canvas.Full(m.pal.Accent, highlight.BG)
+				markerStyle.Bold = true
+			}
+			value := fitText(line.value, labelWidth)
+			valueX := right - canvas.Width(value) + 1
+			labelLimit := labelWidth - canvas.Width(value) - 2
+			if labelLimit < 1 {
+				labelLimit = labelWidth
+			}
+			label := fitText(line.label, labelLimit)
+			c.Text(labelX, y, label, labelColor)
+			c.Text(valueX, y, value, valueColor)
+			if marker != ' ' {
+				c.Set(x, y, marker, markerStyle)
+			}
+			m.addHit(x, y, w, 1, line.action, line.index)
+		}
 	}
-	// Keep the navigation visible even when a command reports an error.
+
+	status := note
+	statusStyle := canvas.Fg(m.pal.Muted)
 	if m.toastActive() {
-		c.Text(x, r.y+r.h-3, fitText(m.toast, w), canvas.Fg(m.pal.Warn))
+		status = m.toast
+		statusStyle = canvas.Fg(m.pal.Warn)
 	}
-	m.drawHelpHint(c, x, r.y+r.h-2, w, copy.T(copy.SettingsHint))
-	m.drawHelpHint(c, x, r.y+r.h-1, w, copy.T(copy.SettingsCloseHint))
-	m.drawHelpClose(c, r, r.y+r.h-1)
+	if status != "" {
+		c.Text(x, noteY, fitText(status, w), statusStyle)
+	}
+	m.drawHelpHint(c, x, hintY, w, copy.T(copy.SettingsHint))
+	bx := m.drawOverlayButton(c, r.x+r.w-2, closeY, copy.T(closeLabel), hitClose)
+	limit := bx - x - 2
+	if limit < 1 {
+		limit = w
+	}
+	m.drawHelpHint(c, x, closeY, limit, copy.T(closeHint))
 }
 
 func (m *Model) settingValue(row setting) string {
@@ -293,18 +477,24 @@ func (m *Model) settingValue(row setting) string {
 		return copy.ThemeLabel(m.cfg.Theme) + " ›"
 	case settingBackground:
 		return copy.BackgroundName(m.cfg.Background)
-	case settingReadable:
-		return settingOnOff(m.cfg.ReadableText)
-	case settingReduceMotion:
-		return settingOnOff(m.cfg.ReduceMotion)
 	case settingAdvanced:
 		return "›"
 	case settingSound:
 		return fmt.Sprintf("%s · %d%% ›", settingOnOff(m.cfg.Sound), m.cfg.Volume)
-	case settingMiniTimer:
-		return settingOnOff(m.cfg.MiniTimer) + " ›"
 	case settingCompletionNotifications:
 		return settingOnOff(m.cfg.CompletionNotifications)
+	case settingMiniTimer:
+		return settingOnOff(m.cfg.MiniTimer) + " ›"
+	}
+	return ""
+}
+
+func (m *Model) advancedSettingValue(row advancedSetting) string {
+	switch row {
+	case advancedReadable:
+		return settingOnOff(m.cfg.ReadableText)
+	case advancedReduceMotion:
+		return settingOnOff(m.cfg.ReduceMotion)
 	}
 	return ""
 }
@@ -320,26 +510,23 @@ func (m *Model) settingsNote() string {
 		return copy.T(copy.SettingsStartupNote)
 	case settingCompletionNotifications:
 		return copy.T(copy.SettingsCompletionNote)
-	case settingReduceMotion:
-		return copy.T(copy.SettingsMotionNote)
 	}
 	return ""
 }
 
-func (m *Model) drawSettingsAdvanced(c *canvas.Canvas, base rect) {
-	r := m.modalRect(base, 56, 10)
-	m.drawOverlay(c, r, copy.T(copy.SettingsAdvancedTitle))
-	x, w := r.x+2, r.w-4
-	c.Text(x, r.y+3, fitText(copy.T(copy.SettingsWindowResetNote), w), canvas.Fg(m.pal.Text))
-	if m.toastActive() {
-		c.Text(x, r.y+4, fitText(m.toast, w), canvas.Fg(m.pal.Warn))
+func (m *Model) advancedNote() string {
+	if unavailable := m.advancedSettingUnavailable(m.advancedCursor); unavailable != "" {
+		return copy.T(unavailable)
 	}
-	disabled := m.windowResetPending || !m.connected || !m.windowResetSupported
-	m.drawButtons(c, r.y+6, x, w, []button{
-		{copy.T(copy.SettingsWindowReset), hitResetWindowPlacement, disabled},
-		{copy.T(copy.Back), hitClose, false},
-	}, hitResetWindowPlacement)
-	m.drawHelpHint(c, x, r.y+8, w, copy.T(copy.SettingsAdvancedHint))
+	switch m.advancedCursor {
+	case advancedReadable:
+		if !m.noneBackground() {
+			return copy.T(copy.HelpReadableNote)
+		}
+	case advancedReduceMotion:
+		return copy.T(copy.SettingsMotionNote)
+	}
+	return ""
 }
 
 func settingOnOff(on bool) string {

@@ -269,7 +269,7 @@ func (b *quitBackend) Command(_ *ipc.Session, msg protocol.ClientMessage) {
 func TestQuitAllSendsQuitDaemon(t *testing.T) {
 	pipe := testEndpoint(t)
 	backend := &quitBackend{cmds: make(chan protocol.ClientMessage, 1)}
-	server := ipc.NewServer(pipe, "test", backend, true)
+	server := ipc.NewServer(pipe, "test", backend)
 	if err := server.Start(); err != nil {
 		t.Fatalf("start server: %v", err)
 	}
@@ -312,7 +312,7 @@ func TestQuitAllSendsQuitDaemon(t *testing.T) {
 func TestQuitAllDuringReconnectQuitsTheNewDaemon(t *testing.T) {
 	pipe := testEndpoint(t)
 	backend := &quitBackend{cmds: make(chan protocol.ClientMessage, 1)}
-	server := ipc.NewServer(pipe, "test", backend, true)
+	server := ipc.NewServer(pipe, "test", backend)
 	if err := server.Start(); err != nil {
 		t.Fatalf("start server: %v", err)
 	}

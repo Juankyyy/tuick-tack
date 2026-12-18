@@ -5,8 +5,6 @@ import (
 	"math/rand"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -111,7 +109,7 @@ const (
 	hitMiniTimerThemeApply
 	hitOpenSettings
 	hitSettingsRow
-	hitResetWindowPlacement
+	hitAdvancedRow
 	hitThemeRow
 	hitThemeApply
 	hitThemeClose
@@ -214,54 +212,13 @@ type Model struct {
 	width, height int
 	hits          []hitbox
 
-	// Terminal placement preference: sizeKnown is set by the first
-	// WindowSizeMsg, windowSupported by a daemon that advertises window in the
-	// hello. The placement is applied once per TUI session; later resizes and
-	// moves are persisted after windowSaveDelay, and again on a clean exit.
-	// windowOwned is false when the TUI shares a console (a terminal tab) and
-	// must not move the user's whole terminal window.
-	sizeKnown            bool
-	windowConnected      bool
-	windowSupported      bool
-	windowResetSupported bool
-	windowResetPending   bool
-	windowGeneration     uint64
-	windowWriteMu        sync.Mutex
-	windowSaveEpoch      atomic.Uint64
-	windowArmed          bool
-	windowApplyPending   bool
-	windowDirty          bool
-	windowChangedOffline bool
-	windowClearPending   bool
-	windowSavedW         int
-	windowSavedH         int
-	windowOwned          bool
-	posArmed             bool
-	posApplyPending      bool
-	posApplyUntil        time.Time
-	posSettleUntil       time.Time
-	posReapply           bool
-	posDirty             bool
-	posKnown             bool
-	posValid             bool
-	windowHasPos         bool
-	windowX              int
-	windowY              int
-	windowSavedX         int
-	windowSavedY         int
-	lastPosSample        time.Time
-	applyWindow          func(w, h int)
-	moveWindow           func(x, y int) bool
-	windowPositionFn     func() (x, y int, ok bool)
-	windowMaximizedFn    func() bool
-	sendWindow           func(w, h int, pos *config.WindowPosition) error
-
 	input    string
 	inputErr string
 	selected int
 
 	modal            modalKind
 	settingsCursor   setting
+	advancedCursor   advancedSetting
 	settingsChild    bool
 	presetCursor     int
 	presetScroll     int
@@ -345,15 +302,12 @@ type Model struct {
 }
 
 // New creates the TUI model. It reads the per-user install entry so the update
-// dialog can highlight the action that matches this copy, and configures the
-// platform's terminal-window support.
+// dialog can highlight the action that matches this copy.
 func New(pipe string) *Model {
 	m := newModel(pipe, time.Now, time.Now().UnixNano())
 	info, _ := install.Current()
 	m.installInfo = info
 	m.singleUpdate = platformMacOS
-	m.applyWindow = resizeTerminal
-	configureWindow(m)
 	return m
 }
 
@@ -378,7 +332,6 @@ func newModel(pipe string, now func() time.Time, seed int64) *Model {
 		lastTick:    now(),
 		openURL:     browser.Open,
 		openPath:    explorer.ShowInFolder,
-		applyWindow: func(int, int) {},
 	}
 	return m
 }
@@ -393,20 +346,14 @@ func (m *Model) Init() tea.Cmd {
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		// A stored placement is applied by asking the terminal to resize its
-		// window. When the host reports the resulting size, transparent "none"
-		// cells can still hold glyphs from the previous grid; force one full
-		// repaint after the resize has settled.
-		clear := m.windowClearPending
-		m.windowClearPending = false
-		cmd := m.handleWindowSize(msg.Width, msg.Height)
-		if clear {
-			if cmd == nil {
-				return m, tea.ClearScreen
-			}
-			return m, tea.Batch(cmd, tea.ClearScreen)
+		m.width, m.height = msg.Width, msg.Height
+		if m.dust != nil {
+			m.dust.Resize(m.width, m.height)
 		}
-		return m, cmd
+		if m.confetti != nil {
+			m.confetti.Resize(m.width, m.height)
+		}
+		return m, nil
 	case tea.BackgroundColorMsg:
 		if msg.Color == nil {
 			// A malformed OSC 11 reply can carry a nil color; RGBA would
@@ -417,16 +364,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.termBG = color.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 0xFF}
 		m.termLight = lightBackground(m.termBG)
 		m.termBGKnown = true
-		return m, nil
-	case windowSaveMsg:
-		return m, m.handleWindowSave(msg)
-	case windowSavedMsg:
-		m.handleWindowSaved(msg)
-		return m, nil
-	case windowResetSendFailedMsg:
-		if msg.epoch == m.windowSaveEpoch.Load() {
-			m.finishWindowReset(false)
-		}
 		return m, nil
 	case tickMsg:
 		return m, m.handleTick()
@@ -455,8 +392,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !m.quitting {
 			return m, nil
 		}
-		// The daemon did not send its closing notice in time. Quit without a
-		// final window flush: the pipe is what is not answering.
+		// Quit even if the daemon did not send its closing notice in time.
 		m.connected = false
 		m.Close()
 		return m, tea.Quit
@@ -548,10 +484,6 @@ func (m *Model) handleConnected(msg connectedMsg) tea.Cmd {
 	m.checkingUpdate = false
 	m.startup = msg.hello.Startup
 	m.applyConfig(protocol.ConfigMessage{ConfigPayload: msg.hello.Config})
-	if m.windowResetPending {
-		win := msg.hello.Window
-		m.finishWindowReset(win != nil && win.CanReset && win.Width == 0 && win.Height == 0 && win.Position == nil)
-	}
 	m.setUpdate(msg.hello.Update)
 	cmds := []tea.Cmd{readCmd(m.client)}
 	if m.focusSeq != 0 {
@@ -559,9 +491,6 @@ func (m *Model) handleConnected(msg connectedMsg) tea.Cmd {
 	}
 	if m.noneBackground() {
 		cmds = append(cmds, tea.RequestBackgroundColor)
-	}
-	if cmd := m.noteHelloWindow(msg.hello.Window); cmd != nil {
-		cmds = append(cmds, cmd)
 	}
 	if m.modal == modalStats {
 		if cmd := m.requestStats(); cmd != nil {
@@ -604,8 +533,6 @@ func (m *Model) handleServerEvent(msg serverEventMsg) tea.Cmd {
 		m.applyConfig(ev)
 	case protocol.StartupMessage:
 		m.startup = &ev.Enabled
-	case protocol.WindowPlacementResetMessage:
-		m.handleWindowPlacementReset(ev)
 	case protocol.ErrorMessage:
 		switch {
 		case m.modal == modalStats:
@@ -697,7 +624,7 @@ func (m *Model) handleTick() tea.Cmd {
 	if !m.cfg.ReduceMotion && m.celebrating && now.Sub(m.celebrationStart) < 6*time.Second {
 		next = 33 * time.Millisecond
 	}
-	return tea.Batch(tickCmd(next), m.sampleWindow(), autoClose)
+	return tea.Batch(tickCmd(next), autoClose)
 }
 
 func (m *Model) applyConfig(cfg protocol.ConfigMessage) {
@@ -1451,8 +1378,6 @@ func (m *Model) quitAll() tea.Cmd {
 	m.modal = modalNone
 	timeout := quitAllTimeoutCmd()
 	if m.connected && m.client != nil {
-		// Keep a pending window placement while the pipe still works.
-		m.flushWindow()
 		return tea.Batch(m.send(protocol.ClientMessage{Type: protocol.TypeQuitDaemon}), timeout)
 	}
 	m.Close()
@@ -1769,11 +1694,7 @@ func (m *Model) handleModalKey(key tea.Key) tea.Cmd {
 	case modalSettings:
 		return m.handleSettingsKey(key)
 	case modalSettingsAdvanced:
-		if key.Code == tea.KeyEscape {
-			m.closeModal()
-		} else if key.Code == tea.KeyEnter || key.Code == tea.KeySpace {
-			return m.resetWindowPlacement()
-		}
+		return m.handleSettingsAdvancedKey(key)
 	case modalUpdate:
 		return m.handleUpdateKey(key)
 	case modalStats:
@@ -2140,8 +2061,11 @@ func (m *Model) performHit(hit hitbox) tea.Cmd {
 			m.settingsCursor = setting(hit.index)
 			return m.changeSetting(1, true)
 		}
-	case hitResetWindowPlacement:
-		return m.resetWindowPlacement()
+	case hitAdvancedRow:
+		if hit.index >= 0 && hit.index < len(advancedRows) {
+			m.advancedCursor = advancedSetting(hit.index)
+			return m.changeAdvancedSetting()
+		}
 	case hitThemeRow:
 		if hit.index >= 0 && hit.index < len(config.Themes) {
 			m.themeCursor = hit.index
@@ -2597,13 +2521,9 @@ func (m *Model) viewSize() (int, int) {
 }
 
 // Close releases the pipe connection. Called after the Bubble Tea program
-// exits so the daemon keeps running. A pending placement is sent first so a
-// resize or move followed by a quick quit is not lost.
+// exits so the daemon keeps running.
 func (m *Model) Close() {
 	if m.client != nil {
-		if m.connected {
-			m.flushWindow()
-		}
 		_ = m.client.Close()
 		m.client = nil
 	}

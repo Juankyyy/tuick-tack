@@ -11,6 +11,7 @@ import (
 	"tuick-tack/internal/engine"
 	"tuick-tack/internal/ipc"
 	"tuick-tack/internal/protocol"
+	"tuick-tack/internal/tui/canvas"
 	"tuick-tack/internal/tui/copy"
 )
 
@@ -25,10 +26,15 @@ func TestSettingsPanelLayout(t *testing.T) {
 		for _, key := range []copy.Key{
 			copy.SettingsTitle, copy.SettingsGeneral, copy.SettingsQuickCountdown, copy.SettingsOpenTUI,
 			copy.SettingsOpenTUINote, copy.SettingsAppearance, copy.SettingsTheme, copy.SettingsBackdrop,
-			copy.SettingsReadable, copy.SoundTitle, copy.SettingsHint,
+			copy.SettingsAdvanced, copy.SoundTitle, copy.SettingsHint,
 		} {
 			if !strings.Contains(frame, copy.T(key)) {
 				t.Errorf("settings at %dx%d missing %q", size[0], size[1], copy.T(key))
+			}
+		}
+		for _, key := range []copy.Key{copy.SettingsReadable, copy.SettingsReduceMotion} {
+			if strings.Contains(frame, copy.T(key)) {
+				t.Errorf("settings at %dx%d should keep %q inside Advanced", size[0], size[1], copy.T(key))
 			}
 		}
 		if strings.Contains(frame, copy.T(copy.MiniTimerTitle)) != platformMiniTimer {
@@ -57,7 +63,7 @@ func TestSettingsPanelLayout(t *testing.T) {
 func TestSettingsToggleSendsQuickCountdownMode(t *testing.T) {
 	pipe := testEndpoint(t)
 	backend := &quitBackend{cmds: make(chan protocol.ClientMessage, 4)}
-	server := ipc.NewServer(pipe, "test", backend, true)
+	server := ipc.NewServer(pipe, "test", backend)
 	if err := server.Start(); err != nil {
 		t.Fatalf("start server: %v", err)
 	}
@@ -251,10 +257,19 @@ func TestSettingsNavigationAndPreviews(t *testing.T) {
 	if m.cfg.Background != config.BackgroundNone || !m.noneBackground() {
 		t.Fatal("Left should wrap from Aurora to None")
 	}
+	press(m, tea.KeyDown, "")
+	press(m, tea.KeyEnter, "")
+	if m.modal != modalSettingsAdvanced || m.advancedCursor != advancedReadable {
+		t.Fatal("Enter did not open Advanced on Readable bands")
+	}
 	before := m.cfg.ReadableText
-	clickSettingsHit(t, m, hitSettingsRow, int(settingReadable))
-	if m.cfg.ReadableText == before || m.settingsCursor != settingReadable {
+	clickSettingsHit(t, m, hitAdvancedRow, int(advancedReadable))
+	if m.cfg.ReadableText == before || m.advancedCursor != advancedReadable {
 		t.Fatal("clicking Readable bands should change it and focus its row")
+	}
+	press(m, tea.KeyEscape, "")
+	if m.modal != modalSettings || m.settingsCursor != settingAdvanced {
+		t.Fatal("Esc should return from Advanced to its Settings row")
 	}
 
 	clickSettingsHit(t, m, hitSettingsRow, int(settingSound))
@@ -306,13 +321,15 @@ func TestFinishInterruptsSettingsPreview(t *testing.T) {
 
 func TestSettingsAdditionalPreferencesLayout(t *testing.T) {
 	m, _ := testModel(48, 22)
-	m.noteHelloWindow(&protocol.WindowSizePayload{CanReset: true})
+
 	enabled := true
 	m.startup = &enabled
 	press(m, ',', ",")
 	frame := assertFrame(t, m, 48, 22)
-	if !strings.Contains(frame, copy.T(copy.SettingsReduceMotion)) {
-		t.Fatal("missing Reduce motion")
+	for _, key := range []copy.Key{copy.SettingsReadable, copy.SettingsReduceMotion} {
+		if strings.Contains(frame, copy.T(key)) {
+			t.Errorf("main Settings should not list Advanced option %q", copy.T(key))
+		}
 	}
 	if !platformMiniTimer {
 		return
@@ -323,12 +340,368 @@ func TestSettingsAdditionalPreferencesLayout(t *testing.T) {
 		}
 	}
 	clickSettingsHit(t, m, hitSettingsRow, int(settingAdvanced))
-	if m.modal != modalSettingsAdvanced || !strings.Contains(assertFrame(t, m, 48, 22), copy.T(copy.SettingsWindowReset)) {
-		t.Fatal("window reset is not reachable through Advanced")
+	if m.modal != modalSettingsAdvanced {
+		t.Fatal("clicking Advanced did not open the Advanced panel")
+	}
+	advancedFrame := assertFrame(t, m, 48, 22)
+	for _, key := range []copy.Key{copy.SettingsReadable, copy.SettingsReduceMotion} {
+		if !strings.Contains(advancedFrame, copy.T(key)) {
+			t.Errorf("Advanced panel missing %q", copy.T(key))
+		}
+	}
+	readableValue := settingOnOff(m.cfg.ReadableText)
+	if got := m.advancedSettingValue(advancedReadable); got != readableValue {
+		t.Errorf("Readable bands value = %q, want %q", got, readableValue)
+	}
+	if !strings.Contains(advancedFrame, copy.T(copy.HelpReadableNote)) || !strings.Contains(advancedFrame, readableValue) {
+		t.Fatalf("Readable bands should explain the None-only condition:\n%s", advancedFrame)
+	}
+	r := m.modalRect(rect{x: 0, y: 0, w: 48, h: 22}, 56, 11)
+	x, right := r.x+2, r.x+2+(r.w-4)-1
+	advancedScreen := strings.Split(advancedFrame, "\n")
+	for _, key := range []copy.Key{copy.SettingsReadable, copy.SettingsReduceMotion} {
+		found := false
+		for _, text := range advancedScreen {
+			cells := []rune(text)
+			label := copy.T(key)
+			if len(cells) <= right || len(cells) < x+2+len([]rune(label)) ||
+				string(cells[x+2:x+2+len([]rune(label))]) != label {
+				continue
+			}
+			found = true
+			inner := strings.TrimRight(string(cells[x:right+1]), " ")
+			if got := x + len([]rune(inner)) - 1; got != right {
+				t.Errorf("Advanced %q value ends at %d, want %d", label, got, right)
+			}
+			break
+		}
+		if !found {
+			t.Errorf("Advanced row %q is not aligned in the shared row layout", copy.T(key))
+		}
+	}
+	if got := strings.TrimRight(string([]rune(advancedScreen[r.y+r.h-4])[x:right+1]), " "); got != copy.T(copy.HelpReadableNote) {
+		t.Errorf("Advanced note = %q, want %q", got, copy.T(copy.HelpReadableNote))
+	}
+	if row := string([]rune(advancedScreen[r.y+r.h-3])[x : right+1]); !strings.HasPrefix(row, copy.T(copy.SettingsHint)) {
+		t.Errorf("Advanced hint row = %q", row)
+	}
+	if row := string([]rune(advancedScreen[r.y+r.h-2])[x : right+1]); !strings.Contains(row, copy.T(copy.SettingsBackHint)) ||
+		!strings.Contains(row, copy.T(copy.Back)) {
+		t.Errorf("Advanced close row = %q", row)
+	}
+	if row := string([]rune(advancedScreen[r.y+r.h-1])[x : right+1]); strings.TrimSpace(row) != "" {
+		t.Errorf("Advanced bottom padding is not blank: %q", row)
+	}
+	if row := string([]rune(advancedScreen[r.y+r.h-5])[x : right+1]); strings.TrimSpace(row) != "" {
+		t.Errorf("Advanced note is not separated from the content: %q", row)
+	}
+	press(m, tea.KeyDown, "")
+	if m.advancedCursor != advancedReduceMotion ||
+		!strings.Contains(assertFrame(t, m, 48, 22), copy.T(copy.SettingsMotionNote)) {
+		t.Fatal("Advanced keyboard navigation did not focus Reduce motion with its note")
+	}
+	press(m, tea.KeyDown, "")
+	if m.advancedCursor != advancedReadable {
+		t.Fatal("Advanced navigation should wrap to Readable bands")
 	}
 	press(m, tea.KeyEscape, "")
 	if m.modal != modalSettings || m.settingsCursor != settingAdvanced {
 		t.Fatal("Advanced did not return to its Settings row")
+	}
+}
+
+func TestSettingsLayoutColumnsAndTitleStyle(t *testing.T) {
+	for _, size := range [][2]int{{48, 22}, {48, 23}, {80, 24}, {120, 40}} {
+		m, _ := testModel(size[0], size[1])
+		off := false
+		m.startup = &off
+
+		press(m, ',', ",")
+		frame := assertFrame(t, m, size[0], size[1])
+		screen := strings.Split(frame, "\n")
+		base := rect{x: 0, y: 0, w: size[0], h: size[1]}
+		r := m.modalRect(base, 56, 22)
+		x, innerW := r.x+2, r.w-4
+		right := x + innerW - 1
+		labelX := x + 2
+
+		rowsSeen := 0
+		for i, row := range settingsRows {
+			id := setting(i)
+			if !settingOnPlatform(id) {
+				continue
+			}
+			label := copy.T(row.label)
+			labelRunes := []rune(label)
+			found := false
+			for _, text := range screen {
+				cells := []rune(text)
+				if len(cells) <= right ||
+					string(cells[labelX:labelX+len(labelRunes)]) != label {
+					continue
+				}
+				found = true
+				rowsSeen++
+				inner := strings.TrimRight(string(cells[x:right+1]), " ")
+				if got := x + len([]rune(inner)) - 1; got != right {
+					t.Errorf("%dx%d: value for %q ends at %d, want %d (%q)",
+						size[0], size[1], label, got, right, inner)
+				}
+				break
+			}
+			if !found {
+				t.Errorf("%dx%d: row %q is not aligned at column %d", size[0], size[1], label, labelX)
+			}
+		}
+		if rowsSeen == 0 {
+			t.Fatalf("%dx%d: no Settings rows found", size[0], size[1])
+		}
+		noteRow := string([]rune(screen[r.y+r.h-4])[x : right+1])
+		if got := strings.TrimRight(noteRow, " "); got != copy.T(copy.SettingsOpenTUINote) {
+			t.Errorf("%dx%d: footer note = %q, want %q", size[0], size[1], got, copy.T(copy.SettingsOpenTUINote))
+		}
+		if row := string([]rune(screen[r.y+r.h-3])[x : right+1]); !strings.HasPrefix(row, copy.T(copy.SettingsHint)) {
+			t.Errorf("%dx%d: Settings hint row = %q", size[0], size[1], row)
+		}
+		closeRow := string([]rune(screen[r.y+r.h-2])[x : right+1])
+		if !strings.Contains(closeRow, copy.T(copy.SettingsCloseHint)) || !strings.Contains(closeRow, copy.T(copy.Close)) {
+			t.Errorf("%dx%d: close row = %q", size[0], size[1], closeRow)
+		}
+		if got := x + len([]rune(strings.TrimRight(closeRow, " "))) - 1; got != right {
+			t.Errorf("%dx%d: close button ends at %d, want %d", size[0], size[1], got, right)
+		}
+		if row := string([]rune(screen[r.y+r.h-1])[x : right+1]); strings.TrimSpace(row) != "" {
+			t.Errorf("%dx%d: bottom padding is not blank: %q", size[0], size[1], row)
+		}
+		if row := string([]rune(screen[r.y+r.h-5])[x : right+1]); strings.TrimSpace(row) != "" {
+			t.Errorf("%dx%d: footer note is not separated from the content: %q", size[0], size[1], row)
+		}
+
+		groups := []copy.Key{copy.SettingsGeneral, copy.SettingsAppearance, copy.SettingsAlerts}
+		if platformMiniTimer {
+			groups = append(groups, copy.SettingsTaskbar)
+		}
+		compact := len(m.settingsLines()) >= r.h-6
+		previousGroup := -1
+		for _, key := range groups {
+			group := copy.T(key)
+			ruleStart := x + canvas.Width(group) + 2
+			found := -1
+			for y, text := range screen {
+				cells := []rune(text)
+				if len(cells) <= right || string(cells[x:x+canvas.Width(group)]) != group {
+					continue
+				}
+				if cells[ruleStart] != '─' {
+					t.Errorf("%dx%d: group %q has no separator rule", size[0], size[1], group)
+				}
+				found = y
+				break
+			}
+			if found < 0 {
+				t.Errorf("%dx%d: missing group heading %q", size[0], size[1], group)
+				continue
+			}
+			if previousGroup >= 0 {
+				previous := []rune(screen[found-1])
+				blank := strings.TrimSpace(string(previous[x:right+1])) == ""
+				if !compact && !blank {
+					t.Errorf("%dx%d: group %q is not separated by a blank line", size[0], size[1], group)
+				}
+				if compact && blank {
+					t.Errorf("%dx%d: compact Settings should not keep group gaps", size[0], size[1])
+				}
+			}
+			previousGroup = found
+		}
+
+		// The selected row has a bold marker and title colour; group headings
+		// use the secondary accent rather than the muted note colour.
+		c := canvas.New(size[0], size[1])
+		m.drawSettings(c, base)
+		groupTitle := []rune(copy.T(copy.SettingsGeneral))
+		titleY := -1
+		for y := 0; y < size[1] && titleY < 0; y++ {
+			match := true
+			for i, r := range groupTitle {
+				if c.At(x+i, y).Ch != r {
+					match = false
+					break
+				}
+			}
+			if match {
+				titleY = y
+			}
+		}
+		if titleY < 0 {
+			t.Fatalf("%dx%d: group title is missing from the canvas", size[0], size[1])
+		}
+		title := c.At(x, titleY)
+		if title.Ch != 'G' || !title.Bold || !title.HasFG || title.FG != m.pal.Accent2 {
+			t.Errorf("%dx%d: group title style = %+v, want bold accent2", size[0], size[1], title)
+		}
+		marker := c.At(x, titleY+1)
+		if marker.Ch != '›' || !marker.Bold {
+			t.Errorf("%dx%d: selected row marker = %+v, want bold ›", size[0], size[1], marker)
+		}
+		label := c.At(labelX, titleY+1)
+		if label.Ch != 'Q' || !label.Bold {
+			t.Errorf("%dx%d: selected row label = %+v, want bold", size[0], size[1], label)
+		}
+
+		press(m, tea.KeyDown, "")
+		next := m.settingsCursor
+		for i, row := range settingsRows {
+			if setting(i) != next {
+				continue
+			}
+			for _, text := range strings.Split(assertFrame(t, m, size[0], size[1]), "\n") {
+				cells := []rune(text)
+				if len(cells) > labelX && string(cells[labelX:labelX+len([]rune(copy.T(row.label)))]) == copy.T(row.label) {
+					if cells[x] != '›' {
+						t.Errorf("%dx%d: focus marker did not move to %q", size[0], size[1], copy.T(row.label))
+					}
+					break
+				}
+			}
+		}
+	}
+}
+
+func TestAdvancedResizesWithTerminal(t *testing.T) {
+	m, _ := testModel(80, 24)
+	press(m, ',', ",")
+	clickSettingsHit(t, m, hitSettingsRow, int(settingAdvanced))
+	for _, size := range [][2]int{{48, 22}, {48, 23}, {80, 24}, {120, 40}} {
+		_, cmd := m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		if cmd != nil {
+			t.Fatal("resizing should only update the local layout")
+		}
+		frame := assertFrame(t, m, size[0], size[1])
+		for _, label := range []copy.Key{copy.SettingsReadable, copy.SettingsReduceMotion} {
+			if !strings.Contains(frame, copy.T(label)) {
+				t.Errorf("%dx%d: missing Advanced row %q", size[0], size[1], copy.T(label))
+			}
+		}
+		rows := 0
+		for _, hit := range m.hits {
+			if hit.action == hitAdvancedRow {
+				rows++
+			}
+		}
+		if rows != 2 {
+			t.Errorf("%dx%d: got %d Advanced rows, want 2", size[0], size[1], rows)
+		}
+	}
+}
+
+func TestAdvancedSettingsSendCommands(t *testing.T) {
+	pipe := testEndpoint(t)
+	backend := &quitBackend{cmds: make(chan protocol.ClientMessage, 8)}
+	server := ipc.NewServer(pipe, "test", backend)
+	if err := server.Start(); err != nil {
+		t.Fatalf("start server: %v", err)
+	}
+	defer server.Close()
+	client, _, err := ipc.Dial(pipe)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer client.Close()
+
+	m, _ := testModel(80, 24)
+	m.client = client
+	m.connected = true
+
+	press(m, ',', ",")
+	clickSettingsHit(t, m, hitSettingsRow, int(settingAdvanced))
+	if m.modal != modalSettingsAdvanced {
+		t.Fatal("clicking Advanced did not open the panel")
+	}
+
+	// Readable bands always toggles, even with a non-None background; the
+	// effect simply waits for None. Both Enter and the change arrows work.
+	if m.advancedSettingValue(advancedReadable) != settingOnOff(m.cfg.ReadableText) {
+		t.Fatalf("Readable bands shows %q with background %q", m.advancedSettingValue(advancedReadable), m.cfg.Background)
+	}
+	if frame := assertFrame(t, m, 80, 24); !strings.Contains(frame, copy.T(copy.HelpReadableNote)) {
+		t.Fatalf("Readable bands note missing while editable:\n%s", frame)
+	}
+	before := m.cfg.ReadableText
+	cmd := press(m, tea.KeyEnter, "")
+	if cmd == nil {
+		t.Fatal("Enter on Readable bands did not send a command")
+	}
+	if sent, ok := cmd().(sentMsg); !ok || sent.err != nil {
+		t.Fatalf("send result = %#v", sent)
+	}
+	if m.cfg.ReadableText == before {
+		t.Fatal("Readable bands did not toggle with a non-None background")
+	}
+	select {
+	case got := <-backend.cmds:
+		if got.Type != protocol.TypeSetReadableText || got.Enabled == nil || *got.Enabled != m.cfg.ReadableText {
+			t.Fatalf("daemon got %+v, want set_readable_text %v", got, m.cfg.ReadableText)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("daemon did not receive set_readable_text")
+	}
+	cmd = press(m, tea.KeyRight, "")
+	if cmd == nil {
+		t.Fatal("Right on Readable bands did not send a command")
+	}
+	if sent, ok := cmd().(sentMsg); !ok || sent.err != nil {
+		t.Fatalf("send result = %#v", sent)
+	}
+	if m.cfg.ReadableText != before {
+		t.Fatal("Right on Readable bands did not toggle it back")
+	}
+	select {
+	case got := <-backend.cmds:
+		if got.Type != protocol.TypeSetReadableText || got.Enabled == nil || *got.Enabled != before {
+			t.Fatalf("daemon got %+v, want set_readable_text %v", got, before)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("daemon did not receive the second set_readable_text")
+	}
+
+	press(m, tea.KeyDown, "")
+	if m.advancedCursor != advancedReduceMotion {
+		t.Fatalf("cursor = %v, want Reduce motion", m.advancedCursor)
+	}
+	cmd = press(m, tea.KeyEnter, "")
+	if cmd == nil {
+		t.Fatal("Enter on Reduce motion did not send a command")
+	}
+	if sent, ok := cmd().(sentMsg); !ok || sent.err != nil {
+		t.Fatalf("send result = %#v", sent)
+	}
+	select {
+	case got := <-backend.cmds:
+		if got.Type != protocol.TypeSetReduceMotion || got.Enabled == nil || !*got.Enabled {
+			t.Fatalf("daemon got %+v, want Reduce motion on", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("daemon did not receive set_reduce_motion")
+	}
+
+	press(m, tea.KeyEscape, "")
+	if m.modal != modalSettings || m.settingsCursor != settingAdvanced {
+		t.Fatal("Esc should return to the Settings row that opened Advanced")
+	}
+}
+
+func TestReadableBandsTogglesOfflineWithNonNoneBackground(t *testing.T) {
+	m, _ := testModel(80, 24)
+	m.connected = false
+	m.modal = modalSettingsAdvanced
+	m.advancedCursor = advancedReadable
+	before := m.cfg.ReadableText
+	if cmd := press(m, tea.KeyEnter, ""); cmd != nil {
+		t.Fatalf("offline Readable bands returned a command")
+	}
+	if m.cfg.ReadableText == before {
+		t.Fatal("Readable bands should still toggle locally while offline")
 	}
 }
 

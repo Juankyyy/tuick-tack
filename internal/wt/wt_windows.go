@@ -238,7 +238,7 @@ func stripTrailingCommas(in []byte) []byte {
 
 // launchArgs builds the wt.exe command line that opens a new window with the
 // given profile and runs exe. --useApplicationTitle lets the TUI keep its own
-// window title, which termwin uses to find and place the window.
+// window title, which termwin uses to find the window for focusing.
 func launchArgs(profile, exe string, extra []string) []string {
 	args := []string{"-w", "-1", "new-tab", "--useApplicationTitle", "-p", profile, exe}
 	return append(args, extra...)

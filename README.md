@@ -31,9 +31,9 @@ Presets, free-form durations, seven ambient backgrounds, a sound pack with volum
 - **Windows portable:** run `tuick-tack.exe` directly. A single file, no installer and no
   dependencies.
 
-Both Windows copies share `%APPDATA%\tuick-tack\config.json`, so presets, theme, background, sound, volume
-and the remembered window placement are the same if you switch between them. If an older Tuick-Tack is running, quit it from the
-tray before running the setup for the first time. Windows 10 or 11, 64-bit. The build is
+Both Windows copies share `%APPDATA%\tuick-tack\config.json`, so presets, theme, background, sound and volume
+carry over if you switch between them. If an older Tuick-Tack is running, quit it from the tray
+before running the setup for the first time. Windows 10 or 11, 64-bit. The build is
 unsigned, so SmartScreen may warn on first launch. Check the download against `SHA256SUMS.txt`:
 
 ```powershell
@@ -78,7 +78,6 @@ app, unzip it and replace `Tuick-Tack.app`. There is no installer and no silent 
 | TUI, daemon, presets, themes, backgrounds, sounds, statistics | Yes | Yes |
 | Menu | System tray (left click opens the TUI) | Menu bar (the click opens the menu; **Open Tuick-Tack** starts the TUI) |
 | Autostart | `HKCU\...\Run` | LaunchAgent |
-| Remembered terminal placement | Yes | No |
 | Installer | Inno Setup, per user | None; move the `.app` |
 | Update | Setup or portable `.exe` | Universal zip, revealed in Finder |
 | Signing | Unsigned (SmartScreen) | Ad-hoc (Gatekeeper on manual downloads) |
@@ -101,8 +100,7 @@ validation and QA, and would be announced separately from the Windows releases.
 | **Sound pack** | Eight original sounds (Chime, Marimba, Digital, Deep, Pulse, Coin, Wave and Blip), loudness-matched so switching sounds does not change how loud the alert feels; 0–100% volume in 5% steps, with preview and mute. |
 | **Thirteen themes** | Catppuccin Mocha (default), Tokyo Night, Dracula, Material Palenight, Gruvbox, Nord, Everforest, Kanagawa, Rose Pine, Osaka Jade, Ristretto, Matte Black and Vantablack. Preview them in **Settings → Theme**. |
 | **Seven backgrounds** | Aurora (the original), Stars, Fireflies, Rain, Tide, Sunset and None. The daemon remembers your choice from **Settings → Background**. |
-| **Readable `none`** | With None, the text that floats over the terminal gets a tight black backing, so it stays legible on white, acrylic or a background image. Change this in **Settings → Readable bands**. |
-| **Remembers the window placement** | Move or resize the terminal and the next TUI opens at the same screen position with the same columns and rows (Windows only). |
+| **Readable `none`** | With None, the text that floats over the terminal gets a tight black backing, so it stays legible on white, acrylic or a background image. Change this in **Settings → Appearance → Advanced → Readable bands**. |
 | **Single instance** | Running the executable again focuses the open TUI; it never duplicates the daemon. |
 | **Quick countdown** | `tuicktack 5m` starts a countdown from any terminal: open the TUI in the current tab or run it in the background. Press `,` for **Settings** to choose; the default is **Open TUI**. |
 | **Installer (Windows)** | Per-user install in `Documents\tuick-tack`, Start Menu shortcut, uninstaller; no admin. |
@@ -137,20 +135,24 @@ The accepted range is one second to 24 hours.
 > on an empty (or otherwise incomplete) input, `s` opens Statistics and `m` toggles the sound.
 > `q` leaves the daemon running; use `Shift+Q` to close the TUI and the daemon together.
 
-**Settings** brings together Quick countdown, the TUI theme, background, readable bands,
-completion sound (on/off, sound, volume and preview), and the Windows mini timer. On the
-main screen you can also use `t` (theme picker, idle only), `v` (sound panel), `w` (mini timer
-panel), `b` (cycle backgrounds), `n` (readable bands), `m` (mute), or `M` (toggle mini timer).
-The same shortcuts are listed in `?` Help.
+**Settings** is grouped into General, Appearance, Alerts and Taskbar, with extra spacing
+between groups when the terminal height allows (the shortest 48×22 and 48×23 windows keep a
+compact layout) and aligned labels and values. General has Quick countdown and Start with
+Windows; Appearance has Theme, Background and Advanced (Readable bands and Reduce motion);
+Alerts has Sound and Completion notifications; Taskbar has the
+Windows mini timer. On the main screen you can also use `t` (theme picker, idle only), `v`
+(sound panel), `w` (mini timer panel), `b` (cycle backgrounds), `n` (readable bands), `m`
+(mute), or `M` (toggle mini timer). The same shortcuts are listed in `?` Help.
 
 - **General → Start with Windows** starts the daemon at sign-in without opening a terminal.
   The switch is shared with the system tray.
 - **Alerts → Completion notifications** shows a silent Windows toast when the countdown
   finishes and the TUI is closed or out of focus. It defaults to Off and works with Sound muted.
-- **Appearance → Reduce motion** keeps the selected background still and disables flashes
-  and confetti. The countdown, progress and completion sound still work as usual.
-- **Appearance → Advanced → Reset window placement** forgets the saved terminal size and
-  position without moving the open window. A later move or resize can save a new placement.
+- **Appearance → Advanced → Readable bands** can be changed with any background and
+  remembers On/Off. It only takes effect with Background None; while another background is
+  selected, a note explains that condition.
+- **Appearance → Advanced → Reduce motion** keeps the selected background still and disables
+  flashes and confetti. The countdown, progress and completion sound still work as usual.
 
 ## Quick countdown
 
@@ -261,7 +263,7 @@ see `SPEC.md` §8.
 
 ```json
 {
-  "version": 11,
+  "version": 12,
   "theme": "catppuccin",
   "background": "aurora",
   "readable_text": true,
@@ -272,9 +274,6 @@ see `SPEC.md` §8.
   "sound": true,
   "sound_name": "digital",
   "volume": 80,
-  "window_width": 140,
-  "window_height": 45,
-  "window_position": { "x": 93, "y": 100 },
   "presets": [
     { "id": "p5",  "label": "5 min",  "seconds": 300 },
     { "id": "p10", "label": "10 min", "seconds": 600 },
@@ -284,26 +283,21 @@ see `SPEC.md` §8.
 ```
 
 The daemon is the only writer and writes atomically. A corrupt config is backed up as
-`config.bad-<timestamp>.json` and replaced with defaults. Older configs are migrated to version 11:
-version 1 gets Digital at 80%; versions 2 and 3 keep their sound, volume and size; versions 1–4
+`config.bad-<timestamp>.json` and replaced with defaults. Older configs are migrated to version 12:
+version 1 gets Digital at 80%; versions 2 and 3 keep their sound and volume; versions 1–4
 start with the original Aurora background; versions 1–5 enable `readable_text`; versions 1–6
 enable the mini timer. The original themes migrate to the library: Midnight becomes Catppuccin,
-Ember becomes Ristretto and Mono becomes Vantablack. The window position stays unset until you
-move the TUI. Version 9 preserves the existing `mini_timer` switch and adds optional
+Ember becomes Ristretto and Mono becomes Vantablack. Version 9 preserves the existing
+`mini_timer` switch and adds optional
 `mini_timer_primary_only`, `mini_timer_fullscreen` and `mini_timer_theme` preferences. Version 10
 adds `quick_countdown` (`open_tui` by default, or `background` for terminal duration commands).
 Version 11 adds `reduce_motion` and `completion_notifications`, both off by default.
+Version 12 drops the old terminal size and position fields. The terminal decides where and
+at what size it opens, and the TUI adapts when you resize it.
 
 `readable_text` defaults to `true` and controls the black reading bands used by `none`; `n`
 toggles it. `quick_countdown` defaults to `open_tui` and is changed only through the daemon's
 **Settings** panel (`,` in the TUI) or its configuration command.
-
-The remembered size is columns by rows and the position is the window's top-left in screen
-pixels. Both are restored when the TUI starts, including in Windows Terminal; terminals that
-do not support the resize sequence keep their own size. A TUI running inside a terminal tab
-never moves the whole window. While the window is maximized or minimized its size and
-position are not recorded, so the last normal placement is kept; the maximized state itself
-is not restored. This feature is Windows-only.
 
 `background` is `aurora` (the original), `stars`, `fireflies`, `rain`, `waves`, `grid` (shown
 as **Sunset**) or `none`. Press `b` in the TUI to cycle; the daemon stores the choice and every
@@ -544,7 +538,6 @@ macOS build is explicitly requested.
 | No macOS notification | Allow notifications for Tuick-Tack in **System Settings > Notifications**; the menu bar still shows the update state. |
 | macOS autostart stopped after moving the app | The LaunchAgent is rewritten on the next launch; keep the app in a stable location such as `~/Applications`. |
 | macOS update downloaded but nothing changed | Expected: the zip is only downloaded and revealed in Finder. Quit the menu bar app, unzip it and replace `Tuick-Tack.app`; config and history stay in `~/Library`. |
-| Window placement not restored on macOS | Expected: the macOS TUI never moves or resizes the terminal. |
 
 ## License
 

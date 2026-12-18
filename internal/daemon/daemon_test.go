@@ -49,56 +49,6 @@ func TestIsDevelopmentPath(t *testing.T) {
 	}
 }
 
-func TestSetWindowSizePersists(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.json")
-	store := config.NewStore(path)
-	cfg := config.Default()
-	if err := store.Save(cfg); err != nil {
-		t.Fatal(err)
-	}
-	d := &Daemon{
-		logger: log.New(io.Discard, "", 0),
-		store:  store,
-		cfg:    cfg,
-	}
-
-	pos := &config.WindowPosition{X: 93, Y: 100}
-	d.setWindowSize(nil, nil, 140, 45, pos)
-	got := d.Config()
-	if got.WindowWidth != 140 || got.WindowHeight != 45 {
-		t.Fatalf("window size not set: %+v", got)
-	}
-	if got.WindowPosition == nil || got.WindowPosition.X != 93 || got.WindowPosition.Y != 100 {
-		t.Fatalf("window position not set: %+v", got.WindowPosition)
-	}
-	loaded, err := store.Load()
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	if loaded.WindowWidth != 140 || loaded.WindowHeight != 45 {
-		t.Fatalf("window size not persisted: %+v", loaded)
-	}
-	if loaded.WindowPosition == nil || loaded.WindowPosition.X != 93 || loaded.WindowPosition.Y != 100 {
-		t.Fatalf("window position not persisted: %+v", loaded.WindowPosition)
-	}
-
-	// A size-only update keeps the stored position.
-	d.setWindowSize(nil, nil, 150, 50, nil)
-	if got := d.Config(); got.WindowWidth != 150 || got.WindowPosition == nil ||
-		got.WindowPosition.X != 93 || got.WindowPosition.Y != 100 {
-		t.Fatalf("size-only update changed the position: %+v", got)
-	}
-
-	// Out-of-range values are ignored instead of corrupting the config.
-	d.setWindowSize(nil, nil, 0, 45, nil)
-	d.setWindowSize(nil, nil, config.MaxWindowCols+1, 45, nil)
-	d.setWindowSize(nil, nil, 150, 50, &config.WindowPosition{X: config.MinWindowPos - 1, Y: 100})
-	if got := d.Config(); got.WindowWidth != 150 || got.WindowHeight != 50 ||
-		got.WindowPosition == nil || got.WindowPosition.X != 93 {
-		t.Fatalf("invalid values changed the config: %+v", got)
-	}
-}
-
 func TestSetBackgroundPersists(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	store := config.NewStore(path)
@@ -110,7 +60,7 @@ func TestSetBackgroundPersists(t *testing.T) {
 		logger: log.New(io.Discard, "", 0),
 		store:  store,
 		cfg:    cfg,
-		server: ipc.NewServer("", "test", nil, true),
+		server: ipc.NewServer("", "test", nil),
 	}
 
 	d.setBackground(nil, config.BackgroundStars)
@@ -144,7 +94,7 @@ func TestSetThemePersists(t *testing.T) {
 		logger: log.New(io.Discard, "", 0),
 		store:  store,
 		cfg:    cfg,
-		server: ipc.NewServer("", "test", nil, true),
+		server: ipc.NewServer("", "test", nil),
 	}
 
 	d.setTheme(nil, config.ThemeDracula)
@@ -179,7 +129,7 @@ func TestSetReadableTextPersists(t *testing.T) {
 		logger: log.New(io.Discard, "", 0),
 		store:  store,
 		cfg:    cfg,
-		server: ipc.NewServer("", "test", nil, true),
+		server: ipc.NewServer("", "test", nil),
 	}
 
 	d.setReadableText(nil, false)
@@ -213,7 +163,7 @@ func TestSetMiniTimerPersists(t *testing.T) {
 		logger: log.New(io.Discard, "", 0),
 		store:  store,
 		cfg:    cfg,
-		server: ipc.NewServer("", "test", nil, true),
+		server: ipc.NewServer("", "test", nil),
 	}
 
 	if !d.MiniTimerEnabled() {

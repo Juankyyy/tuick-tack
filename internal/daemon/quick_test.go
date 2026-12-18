@@ -31,7 +31,7 @@ func newQuickTestDaemon(t *testing.T, cfg config.Config) (*Daemon, *config.Store
 		cfg:    cfg,
 	}
 	pipe := testEndpoint(t)
-	d.server = ipc.NewServer(pipe, "test", d, true)
+	d.server = ipc.NewServer(pipe, "test", d)
 	if err := d.server.Start(); err != nil {
 		t.Fatalf("start server: %v", err)
 	}

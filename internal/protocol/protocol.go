@@ -63,8 +63,6 @@ const (
 	TypeSetStartup                 = "set_startup"
 	TypeSetTUIFocus                = "set_tui_focus"
 	TypeStartup                    = "startup"
-	TypeResetWindowPlacement       = "reset_window_placement"
-	TypeWindowPlacementReset       = "window_placement_reset"
 	TypeSetSound                   = "set_sound"
 	TypeGetState                   = "get_state"
 	TypeQuitDaemon                 = "quit_daemon"
@@ -74,12 +72,6 @@ const (
 	TypePreviewSound = "preview_sound"
 	TypeStopSound    = "stop_sound" // Stops preview playback only.
 	TypeCheckUpdate  = "check_update"
-
-	// TypeSetWindowSize records the TUI's preferred terminal size in cells and,
-	// optionally, the window position in screen pixels. It is additive: the
-	// hello's window object announces support, and a TUI that does not see it
-	// never sends the command, so an older daemon is safe.
-	TypeSetWindowSize = "set_window_size"
 
 	// TypeInstallUpdate downloads the release installer and runs it after the
 	// daemon and the TUI exit. Force is required when a countdown is active.
@@ -134,7 +126,6 @@ const (
 	CodeInvalidBackground   = "invalid_background"
 	CodeInvalidSound        = "invalid_sound"
 	CodeInvalidVolume       = "invalid_volume"
-	CodeInvalidWindowSize   = "invalid_window_size"
 	CodePresetLimit         = "preset_limit"
 	CodePresetNotFound      = "preset_not_found"
 	CodeTimerActive         = "timer_active"
@@ -147,24 +138,20 @@ const (
 // ClientMessage is the union of every TUI-to-daemon command. Fields not used
 // by a command are omitted on the wire.
 type ClientMessage struct {
-	Type             string                 `json:"type"`
-	Protocol         int                    `json:"protocol,omitempty"`
-	Seconds          int                    `json:"seconds,omitempty"`
-	Label            string                 `json:"label,omitempty"`
-	PresetID         string                 `json:"preset_id,omitempty"`
-	DeltaSeconds     int                    `json:"delta_seconds,omitempty"`
-	ID               string                 `json:"id,omitempty"`
-	Name             string                 `json:"name,omitempty"`
-	SoundName        string                 `json:"sound_name,omitempty"`
-	Volume           *int                   `json:"volume,omitempty"`
-	Enabled          *bool                  `json:"enabled,omitempty"`
-	FocusSeq         uint64                 `json:"focus_seq,omitempty"`
-	MiniTimer        *MiniTimerPatch        `json:"mini_timer,omitempty"`
-	Width            int                    `json:"width,omitempty"`
-	Height           int                    `json:"height,omitempty"`
-	Position         *config.WindowPosition `json:"position,omitempty"`
-	WindowGeneration *uint64                `json:"window_generation,omitempty"`
-	Force            bool                   `json:"force,omitempty"`
+	Type         string          `json:"type"`
+	Protocol     int             `json:"protocol,omitempty"`
+	Seconds      int             `json:"seconds,omitempty"`
+	Label        string          `json:"label,omitempty"`
+	PresetID     string          `json:"preset_id,omitempty"`
+	DeltaSeconds int             `json:"delta_seconds,omitempty"`
+	ID           string          `json:"id,omitempty"`
+	Name         string          `json:"name,omitempty"`
+	SoundName    string          `json:"sound_name,omitempty"`
+	Volume       *int            `json:"volume,omitempty"`
+	Enabled      *bool           `json:"enabled,omitempty"`
+	FocusSeq     uint64          `json:"focus_seq,omitempty"`
+	MiniTimer    *MiniTimerPatch `json:"mini_timer,omitempty"`
+	Force        bool            `json:"force,omitempty"`
 }
 
 // ConfigPayload is the shared preset, theme, background, sound and volume
@@ -198,29 +185,15 @@ type ServerMessage interface {
 
 // HelloMessage is the server's handshake reply.
 type HelloMessage struct {
-	Type       string             `json:"type"`
-	Protocol   int                `json:"protocol"`
-	AppVersion string             `json:"app_version"`
-	Config     ConfigPayload      `json:"config"`
-	Update     *UpdatePayload     `json:"update,omitempty"`
-	Window     *WindowSizePayload `json:"window,omitempty"`
-	Startup    *bool              `json:"startup,omitempty"`
+	Type       string         `json:"type"`
+	Protocol   int            `json:"protocol"`
+	AppVersion string         `json:"app_version"`
+	Config     ConfigPayload  `json:"config"`
+	Update     *UpdatePayload `json:"update,omitempty"`
+	Startup    *bool          `json:"startup,omitempty"`
 }
 
 func (HelloMessage) isServerMessage() {}
-
-// WindowSizePayload is the TUI's preferred terminal size in character cells and
-// the optional position of the window's outer top-left in screen pixels. A
-// hello from this build always carries the object (zeros when no size is
-// stored), so its presence also tells the TUI that set_window_size is
-// supported. Older daemons omit the position and older TUIs ignore it.
-type WindowSizePayload struct {
-	Width      int                    `json:"width"`
-	Height     int                    `json:"height"`
-	Position   *config.WindowPosition `json:"position,omitempty"`
-	CanReset   bool                   `json:"can_reset,omitempty"`
-	Generation uint64                 `json:"generation,omitempty"`
-}
 
 type StartupMessage struct {
 	Type    string `json:"type"`
@@ -228,17 +201,6 @@ type StartupMessage struct {
 }
 
 func (StartupMessage) isServerMessage() {}
-
-type WindowPlacementResetMessage struct {
-	Type       string `json:"type"`
-	OK         bool   `json:"ok"`
-	Generation uint64 `json:"generation,omitempty"`
-	// Stale tells the client to discard queued placement and use Generation
-	// for future saves. It does not acknowledge the client's reset request.
-	Stale bool `json:"stale,omitempty"`
-}
-
-func (WindowPlacementResetMessage) isServerMessage() {}
 
 // StartQuickResultMessage tells the terminal command that the countdown
 // started and which presentation mode the daemon has configured.
@@ -439,26 +401,13 @@ type ErrorMessage struct {
 
 func (ErrorMessage) isServerMessage() {}
 
-// NewHello builds the handshake reply. withWindow is false on macOS, where the
-// daemon does not advertise the window placement: the TUI then never sends
-// set_window_size and does not try to move the terminal window.
-func NewHello(appVersion string, c config.Config, upd *UpdatePayload, withWindow bool) HelloMessage {
+// NewHello builds the handshake reply.
+func NewHello(appVersion string, c config.Config, upd *UpdatePayload) HelloMessage {
 	m := HelloMessage{
 		Type:       TypeHello,
 		Protocol:   Version,
 		AppVersion: appVersion,
 		Config:     NewConfigPayload(c),
-	}
-	if withWindow {
-		m.Window = &WindowSizePayload{
-			Width:    c.WindowWidth,
-			Height:   c.WindowHeight,
-			CanReset: true,
-		}
-		if c.WindowPosition != nil {
-			pos := *c.WindowPosition
-			m.Window.Position = &pos
-		}
 	}
 	if upd != nil {
 		payload := *upd
@@ -598,12 +547,6 @@ func DecodeServer(data []byte) (ServerMessage, error) {
 			return nil, err
 		}
 		return m, nil
-	case TypeWindowPlacementReset:
-		var m WindowPlacementResetMessage
-		if err := json.Unmarshal(data, &m); err != nil {
-			return nil, err
-		}
-		return m, nil
 	case TypeError:
 		var m ErrorMessage
 		if err := json.Unmarshal(data, &m); err != nil {
@@ -678,7 +621,7 @@ func (m ClientMessage) Validate() *ErrorMessage {
 	case TypePause, TypeResume, TypeStop, TypeDismiss, TypeRestart,
 		TypePresetsRestoreDefault, TypeGetState, TypeGetStats, TypeQuitDaemon,
 		TypePreviewSound, TypeStopSound, TypeCheckUpdate,
-		TypeInstallUpdate, TypeDownloadPortable, TypeResetWindowPlacement:
+		TypeInstallUpdate, TypeDownloadPortable:
 		return nil
 	case TypeAdjust:
 		if m.DeltaSeconds == 0 || math.Abs(float64(m.DeltaSeconds)) > config.MaxSeconds {
@@ -772,21 +715,6 @@ func (m ClientMessage) Validate() *ErrorMessage {
 		if !config.ValidVolume(*m.Volume) {
 			return invalid(CodeInvalidVolume,
 				fmt.Sprintf("volume must be between %d and %d", config.MinVolume, config.MaxVolume))
-		}
-		return nil
-	case TypeSetWindowSize:
-		if m.Width < config.MinWindowCols || m.Width > config.MaxWindowCols ||
-			m.Height < config.MinWindowRows || m.Height > config.MaxWindowRows {
-			return invalid(CodeInvalidWindowSize,
-				fmt.Sprintf("window size must be %d..%d by %d..%d",
-					config.MinWindowCols, config.MaxWindowCols,
-					config.MinWindowRows, config.MaxWindowRows))
-		}
-		if m.Position != nil && !config.ValidWindowPosition(*m.Position) {
-			return invalid(CodeInvalidWindowSize,
-				fmt.Sprintf("window position must be %d..%d by %d..%d",
-					config.MinWindowPos, config.MaxWindowPos,
-					config.MinWindowPos, config.MaxWindowPos))
 		}
 		return nil
 	case "":

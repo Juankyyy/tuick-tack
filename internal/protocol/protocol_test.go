@@ -26,9 +26,6 @@ func TestClientRoundTrip(t *testing.T) {
 		{Type: TypeSetSound, Enabled: &enabled},
 		{Type: TypeSetSoundName, SoundName: config.SoundMarimba},
 		{Type: TypeSetVolume, Volume: &volume},
-		{Type: TypeSetWindowSize, Width: 140, Height: 45},
-		{Type: TypeSetWindowSize, Width: 140, Height: 45,
-			Position: &config.WindowPosition{X: -120, Y: 100}},
 		{Type: TypePreviewSound},
 		{Type: TypeStopSound},
 		{Type: TypeCheckUpdate},
@@ -48,17 +45,9 @@ func TestClientRoundTrip(t *testing.T) {
 		}
 		if got.Type != want.Type || got.Seconds != want.Seconds ||
 			got.Label != want.Label || got.ID != want.ID || got.Name != want.Name ||
-			got.SoundName != want.SoundName || got.Width != want.Width ||
-			got.Height != want.Height ||
+			got.SoundName != want.SoundName ||
 			got.DeltaSeconds != want.DeltaSeconds || got.Force != want.Force {
 			t.Fatalf("round trip %s -> %+v", data, got)
-		}
-		if want.Position == nil {
-			if got.Position != nil {
-				t.Fatalf("position appeared from nowhere: %+v", got)
-			}
-		} else if got.Position == nil || *got.Position != *want.Position {
-			t.Fatalf("position did not round trip: %+v", got)
 		}
 		if want.Enabled != nil && (got.Enabled == nil || *got.Enabled != *want.Enabled) {
 			t.Fatalf("enabled did not round trip: %+v", got)
@@ -109,10 +98,8 @@ func TestHelloAndConfigRoundTrip(t *testing.T) {
 	c.Background = config.BackgroundWaves
 	c.ReadableText = false
 	c.QuickCountdown = config.QuickCountdownBackground
-	c.WindowWidth, c.WindowHeight = 140, 45
-	c.WindowPosition = &config.WindowPosition{X: -120, Y: 100}
 	upd := &UpdatePayload{Latest: "v0.2.0", URL: "https://github.com/Juankyyy/tuick-tack/releases/tag/v0.2.0", Notes: "## What's new\n\n- Faster\n"}
-	hello := NewHello("dev", c, upd, true)
+	hello := NewHello("dev", c, upd)
 	data, _ := json.Marshal(hello)
 	back, err := DecodeServer(data)
 	if err != nil {
@@ -127,12 +114,6 @@ func TestHelloAndConfigRoundTrip(t *testing.T) {
 		h.Config.Volume != c.Volume || h.Update == nil || h.Update.Latest != "v0.2.0" ||
 		h.Update.URL != upd.URL || h.Update.Notes != upd.Notes {
 		t.Fatalf("unexpected hello: %#v", back)
-	}
-	if h.Window == nil || h.Window.Width != 140 || h.Window.Height != 45 {
-		t.Fatalf("window size did not round trip: %#v", h.Window)
-	}
-	if h.Window.Position == nil || *h.Window.Position != *c.WindowPosition {
-		t.Fatalf("window position did not round trip: %#v", h.Window.Position)
 	}
 
 	cfg := NewConfig(c)
@@ -184,29 +165,20 @@ func TestStartQuickResultRoundTrip(t *testing.T) {
 	}
 }
 
-func TestHelloAlwaysAdvertisesWindowSupport(t *testing.T) {
-	hello := NewHello("dev", config.Default(), nil, true)
-	if hello.Window == nil || hello.Window.Width != 0 || hello.Window.Height != 0 {
-		t.Fatalf("fresh hello should advertise an unset window: %#v", hello.Window)
+func TestHelloIgnoresLegacyWindowPlacement(t *testing.T) {
+	legacy := []byte(`{"type":"hello","protocol":1,"app_version":"v0.4.4","config":{"theme":"nord"},"window":{"width":140,"height":45,"position":{"x":10,"y":20}}}`)
+	msg, err := DecodeServer(legacy)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if hello.Window.Position != nil {
-		t.Fatalf("fresh hello should not carry a position: %#v", hello.Window.Position)
+	hello, ok := msg.(HelloMessage)
+	if !ok || hello.Protocol != Version || hello.Config.Theme != config.ThemeNord {
+		t.Fatalf("unexpected legacy hello: %#v", msg)
 	}
-	data, _ := json.Marshal(hello)
-	if !strings.Contains(string(data), `"window"`) || strings.Contains(string(data), `"position"`) {
-		t.Fatalf("window support must be visible without a phantom position: %s", data)
+	data, err := json.Marshal(hello)
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestHelloOmitsWindowWhenUnsupported(t *testing.T) {
-	c := config.Default()
-	c.WindowWidth, c.WindowHeight = 140, 45
-	c.WindowPosition = &config.WindowPosition{X: 10, Y: 20}
-	hello := NewHello("dev", c, nil, false)
-	if hello.Window != nil {
-		t.Fatalf("unsupported hello must not advertise a window: %#v", hello.Window)
-	}
-	data, _ := json.Marshal(hello)
 	if strings.Contains(string(data), `"window"`) {
 		t.Fatalf("window must be omitted on the wire: %s", data)
 	}
@@ -225,7 +197,7 @@ func TestUpdateRoundTrip(t *testing.T) {
 	}
 
 	// The handshake may omit the update entirely.
-	hello := NewHello("dev", config.Default(), nil, true)
+	hello := NewHello("dev", config.Default(), nil)
 	if hello.Update != nil {
 		t.Fatalf("nil update should stay nil: %+v", hello.Update)
 	}
@@ -404,24 +376,8 @@ func TestValidate(t *testing.T) {
 		{"volume low", ClientMessage{Type: TypeSetVolume, Volume: &volumeLow}, CodeInvalidVolume},
 		{"volume high", ClientMessage{Type: TypeSetVolume, Volume: &volumeHigh}, CodeInvalidVolume},
 		{"volume missing", ClientMessage{Type: TypeSetVolume}, CodeInvalidCommand},
-		{"window size", ClientMessage{Type: TypeSetWindowSize, Width: 140, Height: 45}, ""},
-		{"window size missing", ClientMessage{Type: TypeSetWindowSize}, CodeInvalidWindowSize},
-		{"window size low", ClientMessage{Type: TypeSetWindowSize, Width: 0, Height: 45}, CodeInvalidWindowSize},
-		{"window size high", ClientMessage{
-			Type: TypeSetWindowSize, Width: config.MaxWindowCols + 1, Height: 45,
-		}, CodeInvalidWindowSize},
-		{"window position", ClientMessage{
-			Type: TypeSetWindowSize, Width: 140, Height: 45,
-			Position: &config.WindowPosition{X: 93, Y: 100},
-		}, ""},
-		{"window position low", ClientMessage{
-			Type: TypeSetWindowSize, Width: 140, Height: 45,
-			Position: &config.WindowPosition{X: config.MinWindowPos - 1, Y: 100},
-		}, CodeInvalidWindowSize},
-		{"window position high", ClientMessage{
-			Type: TypeSetWindowSize, Width: 140, Height: 45,
-			Position: &config.WindowPosition{X: 93, Y: config.MaxWindowPos + 1},
-		}, CodeInvalidWindowSize},
+		{"retired window save", ClientMessage{Type: "set_window_size"}, CodeInvalidCommand},
+		{"retired window reset", ClientMessage{Type: "reset_window_placement"}, CodeInvalidCommand},
 		{"preview sound", ClientMessage{Type: TypePreviewSound}, ""},
 		{"stop sound", ClientMessage{Type: TypeStopSound}, ""},
 		{"check update", ClientMessage{Type: TypeCheckUpdate}, ""},

@@ -1,5 +1,5 @@
 // Package config owns the persisted preferences: presets, theme, background,
-// sound selection, volume and the TUI window placement.
+// sound selection and volume.
 //
 // The daemon is the only writer. Load falls back to defaults when the file is
 // missing, and backs up an unreadable or invalid file before doing the same.
@@ -18,7 +18,7 @@ import (
 
 const (
 	// Version is the schema version understood by this build.
-	Version = 11
+	Version = 12
 	// MaxPresets is the maximum number of stored presets.
 	MaxPresets = 16
 	// MinSeconds and MaxSeconds bound a preset or countdown.
@@ -130,31 +130,6 @@ var Backgrounds = []string{
 	BackgroundNone,
 }
 
-// Window size bounds. A stored width and height of zero means the TUI has not
-// recorded a preference yet.
-const (
-	MinWindowCols = 1
-	MaxWindowCols = 1000
-	MinWindowRows = 1
-	MaxWindowRows = 1000
-)
-
-// Window position bounds in screen pixels. Real desktops fit well inside this
-// range, including negative coordinates from monitors placed to the left or
-// above the primary one.
-const (
-	MinWindowPos = -32768
-	MaxWindowPos = 32767
-)
-
-// WindowPosition is the outer top-left of the TUI window in screen pixels. It
-// is display state stored next to the cell size and does not describe the
-// maximized or minimized state.
-type WindowPosition struct {
-	X int `json:"x"`
-	Y int `json:"y"`
-}
-
 // Preset is a named duration. IDs are stable across restarts.
 type Preset struct {
 	ID      string `json:"id"`
@@ -173,24 +148,21 @@ type MiniTimerSettings struct {
 
 // Config is the on-disk configuration.
 type Config struct {
-	Version                 int             `json:"version"`
-	Theme                   string          `json:"theme"`
-	Background              string          `json:"background"`
-	ReadableText            bool            `json:"readable_text"`
-	QuickCountdown          string          `json:"quick_countdown"`
-	ReduceMotion            bool            `json:"reduce_motion"`
-	CompletionNotifications bool            `json:"completion_notifications"`
-	MiniTimer               bool            `json:"mini_timer"`
-	MiniTimerPrimaryOnly    bool            `json:"mini_timer_primary_only,omitempty"`
-	MiniTimerFullscreen     bool            `json:"mini_timer_fullscreen,omitempty"`
-	MiniTimerTheme          string          `json:"mini_timer_theme,omitempty"`
-	Sound                   bool            `json:"sound"`
-	SoundName               string          `json:"sound_name"`
-	Volume                  int             `json:"volume"`
-	WindowWidth             int             `json:"window_width,omitempty"`
-	WindowHeight            int             `json:"window_height,omitempty"`
-	WindowPosition          *WindowPosition `json:"window_position,omitempty"`
-	Presets                 []Preset        `json:"presets"`
+	Version                 int      `json:"version"`
+	Theme                   string   `json:"theme"`
+	Background              string   `json:"background"`
+	ReadableText            bool     `json:"readable_text"`
+	QuickCountdown          string   `json:"quick_countdown"`
+	ReduceMotion            bool     `json:"reduce_motion"`
+	CompletionNotifications bool     `json:"completion_notifications"`
+	MiniTimer               bool     `json:"mini_timer"`
+	MiniTimerPrimaryOnly    bool     `json:"mini_timer_primary_only,omitempty"`
+	MiniTimerFullscreen     bool     `json:"mini_timer_fullscreen,omitempty"`
+	MiniTimerTheme          string   `json:"mini_timer_theme,omitempty"`
+	Sound                   bool     `json:"sound"`
+	SoundName               string   `json:"sound_name"`
+	Volume                  int      `json:"volume"`
+	Presets                 []Preset `json:"presets"`
 }
 
 // MiniTimerSettings returns the active Windows overlay preferences.
@@ -295,22 +267,6 @@ func ValidSeconds(n int) bool {
 	return n >= MinSeconds && n <= MaxSeconds
 }
 
-// ValidWindowSize reports whether w by h is a size the TUI can store. Both
-// zero means the preference is still unset.
-func ValidWindowSize(w, h int) bool {
-	if w == 0 && h == 0 {
-		return true
-	}
-	return w >= MinWindowCols && w <= MaxWindowCols &&
-		h >= MinWindowRows && h <= MaxWindowRows
-}
-
-// ValidWindowPosition reports whether p is a plausible screen position.
-func ValidWindowPosition(p WindowPosition) bool {
-	return p.X >= MinWindowPos && p.X <= MaxWindowPos &&
-		p.Y >= MinWindowPos && p.Y <= MaxWindowPos
-}
-
 // ValidLabel validates a user-facing label: 1..32 printable runes, trimmed by
 // the caller or here for convenience.
 func ValidLabel(label string) bool {
@@ -342,19 +298,20 @@ func ValidPresetID(id string) bool {
 }
 
 // Migrate upgrades a decoded configuration to the current schema. Version 1
-// had no sound selection or volume, so both take the v2 defaults. Version 3
-// adds the optional window size and version 4 the optional window position;
-// both stay unset until the TUI records them. Version 5 adds the ambient
-// background, which starts as the original aurora. Version 6 adds the black
-// readable-text bands used by the transparent "none" background; they start
-// enabled. Version 7 adds the taskbar mini timer; it starts enabled. Version 8
-// replaces the original Midnight, Ember and Mono palettes with the theme
-// library, so the three old identifiers map to their closest replacements.
-// Version 9 adds overlay options. Their zero values are automatic display,
-// fullscreen off and the TUI theme; the existing mini_timer switch is retained.
-// Version 10 adds the terminal duration command presentation, which opens the
-// TUI by default. Version 11 adds reduced motion and completion notifications,
-// both disabled by default to preserve the existing behavior.
+// had no sound selection or volume, so both take the v2 defaults. Version 5
+// adds the ambient background, which starts as the original aurora. Version 6
+// adds the black readable-text bands used by the transparent "none" background;
+// they start enabled. Version 7 adds the taskbar mini timer; it starts enabled.
+// Version 8 replaces the original Midnight, Ember and Mono palettes with the
+// theme library, so the three old identifiers map to their closest
+// replacements. Version 9 adds overlay options. Their zero values are automatic
+// display, fullscreen off and the TUI theme; the existing mini_timer switch is
+// retained. Version 10 adds the terminal duration command presentation, which
+// opens the TUI by default. Version 11 adds reduced motion and completion
+// notifications, both disabled by default to preserve the existing behavior.
+// Version 12 removes the remembered TUI window placement: older files may still
+// carry window_width, window_height and window_position, but the decoder
+// ignores them and the next save drops them.
 func Migrate(c Config) (Config, bool) {
 	if c.Version >= Version {
 		return c, false
@@ -419,12 +376,6 @@ func Validate(c Config) error {
 	if !ValidVolume(c.Volume) {
 		return fmt.Errorf("volume %d is outside %d..%d", c.Volume, MinVolume, MaxVolume)
 	}
-	if !ValidWindowSize(c.WindowWidth, c.WindowHeight) {
-		return fmt.Errorf("invalid window size %dx%d", c.WindowWidth, c.WindowHeight)
-	}
-	if c.WindowPosition != nil && !ValidWindowPosition(*c.WindowPosition) {
-		return fmt.Errorf("invalid window position %d,%d", c.WindowPosition.X, c.WindowPosition.Y)
-	}
 	if len(c.Presets) > MaxPresets {
 		return fmt.Errorf("too many presets: %d (max %d)", len(c.Presets), MaxPresets)
 	}
@@ -465,11 +416,6 @@ func Normalize(c Config) Config {
 	if c.Presets == nil {
 		c.Presets = []Preset{}
 	}
-	// The position is display state: a corrupt value is dropped instead of
-	// invalidating the rest of the configuration.
-	if c.WindowPosition != nil && !ValidWindowPosition(*c.WindowPosition) {
-		c.WindowPosition = nil
-	}
 	return c
 }
 
@@ -491,10 +437,6 @@ func NewPreset(label string, seconds int) Preset {
 func (c Config) Copy() Config {
 	out := c
 	out.Presets = append([]Preset(nil), c.Presets...)
-	if c.WindowPosition != nil {
-		pos := *c.WindowPosition
-		out.WindowPosition = &pos
-	}
 	return out
 }
 

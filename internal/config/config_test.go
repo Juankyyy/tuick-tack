@@ -165,22 +165,6 @@ func TestValidate(t *testing.T) {
 		{"bad sound", func(c *Config) { c.SoundName = "airhorn" }, false},
 		{"low volume", func(c *Config) { c.Volume = -1 }, false},
 		{"high volume", func(c *Config) { c.Volume = 101 }, false},
-		{"window size", func(c *Config) { c.WindowWidth, c.WindowHeight = 140, 45 }, true},
-		{"window width only", func(c *Config) { c.WindowWidth = 140 }, false},
-		{"negative window", func(c *Config) { c.WindowWidth, c.WindowHeight = -1, 45 }, false},
-		{"small window", func(c *Config) { c.WindowWidth, c.WindowHeight = 1, 1 }, true},
-		{"huge window", func(c *Config) {
-			c.WindowWidth, c.WindowHeight = MaxWindowCols+1, 45
-		}, false},
-		{"window position", func(c *Config) {
-			c.WindowPosition = &WindowPosition{X: -1920, Y: 50}
-		}, true},
-		{"window position low", func(c *Config) {
-			c.WindowPosition = &WindowPosition{X: MinWindowPos - 1, Y: 50}
-		}, false},
-		{"window position high", func(c *Config) {
-			c.WindowPosition = &WindowPosition{X: 10, Y: MaxWindowPos + 1}
-		}, false},
 		{"too many", func(c *Config) {
 			for i := 0; i < MaxPresets+1; i++ {
 				c.Presets = append(c.Presets, Preset{ID: NewPresetID(), Label: "x", Seconds: 1})
@@ -206,18 +190,6 @@ func TestValidate(t *testing.T) {
 				t.Fatal("Validate() = nil, want error")
 			}
 		})
-	}
-}
-
-func TestNormalizeDropsInvalidWindowPosition(t *testing.T) {
-	c := Default()
-	c.WindowPosition = &WindowPosition{X: MinWindowPos - 1, Y: 10}
-	if got := Normalize(c); got.WindowPosition != nil {
-		t.Fatalf("invalid position survived Normalize: %+v", got.WindowPosition)
-	}
-	c.WindowPosition = &WindowPosition{X: 10, Y: 20}
-	if got := Normalize(c); got.WindowPosition == nil || got.WindowPosition.Y != 20 {
-		t.Fatalf("valid position was dropped: %+v", got.WindowPosition)
 	}
 }
 
@@ -284,7 +256,7 @@ func TestLoadMigratesV1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `"version": 11`) ||
+	if !strings.Contains(string(data), `"version": 12`) ||
 		!strings.Contains(string(data), `"background": "aurora"`) ||
 		!strings.Contains(string(data), `"readable_text": true`) ||
 		!strings.Contains(string(data), `"quick_countdown": "open_tui"`) ||
@@ -292,7 +264,7 @@ func TestLoadMigratesV1(t *testing.T) {
 		!strings.Contains(string(data), `"completion_notifications": false`) ||
 		!strings.Contains(string(data), `"mini_timer": true`) ||
 		!strings.Contains(string(data), `"sound_name": "digital"`) {
-		t.Fatalf("migrated file not written as v11: %s", data)
+		t.Fatalf("migrated file not written as v12: %s", data)
 	}
 }
 
@@ -324,9 +296,6 @@ func TestLoadMigratesV2(t *testing.T) {
 		c.Background != DefaultBackground {
 		t.Fatalf("v2 migration lost settings: %+v", c)
 	}
-	if c.WindowWidth != 0 || c.WindowHeight != 0 || c.WindowPosition != nil {
-		t.Fatalf("window placement should start unset: %+v", c)
-	}
 }
 
 func TestLoadMigratesV3(t *testing.T) {
@@ -348,12 +317,8 @@ func TestLoadMigratesV3(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if c.Version != Version || c.WindowWidth != 140 || c.WindowHeight != 45 ||
-		c.Theme != ThemeCatppuccin {
+	if c.Version != Version || c.Theme != ThemeCatppuccin {
 		t.Fatalf("v3 migration lost settings: %+v", c)
-	}
-	if c.WindowPosition != nil {
-		t.Fatalf("position should start unset: %+v", c.WindowPosition)
 	}
 	if c.Background != DefaultBackground {
 		t.Fatalf("v3 background = %q, want %q", c.Background, DefaultBackground)
@@ -386,9 +351,6 @@ func TestLoadMigratesV4(t *testing.T) {
 		c.Background != DefaultBackground || c.SoundName != SoundDeep ||
 		c.Volume != 40 || len(c.Presets) != 1 {
 		t.Fatalf("v4 migration lost settings: %+v", c)
-	}
-	if c.WindowPosition == nil || c.WindowPosition.X != 93 || c.WindowPosition.Y != 100 {
-		t.Fatalf("v4 migration lost the window position: %+v", c.WindowPosition)
 	}
 	if !c.ReadableText {
 		t.Fatal("v4 migration should enable readable bands")
@@ -451,6 +413,54 @@ func TestLoadMigratesV6(t *testing.T) {
 	}
 }
 
+func TestLoadMigratesV11DropsWindowPlacement(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	v11 := `{
+  "version": 11,
+  "theme": "nord",
+  "background": "stars",
+  "readable_text": false,
+  "quick_countdown": "background",
+  "reduce_motion": true,
+  "completion_notifications": true,
+  "mini_timer": false,
+  "sound": false,
+  "sound_name": "chime",
+  "volume": 40,
+  "window_width": 140,
+  "window_height": 45,
+  "window_position": { "x": 93, "y": 100 },
+  "presets": [
+    { "id": "p5", "label": "5 min", "seconds": 300 }
+  ]
+}`
+	if err := os.WriteFile(path, []byte(v11), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := NewStore(path)
+	c, err := store.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if c.Version != Version || c.Theme != ThemeNord || c.Background != BackgroundStars ||
+		c.ReadableText || c.QuickCountdown != QuickCountdownBackground ||
+		!c.ReduceMotion || !c.CompletionNotifications || c.MiniTimer ||
+		c.Sound || c.SoundName != SoundChime || c.Volume != 40 || len(c.Presets) != 1 {
+		t.Fatalf("v11 migration lost settings: %+v", c)
+	}
+	if err := store.Save(c); err != nil {
+		t.Fatalf("Save migrated: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"version": 12`) || strings.Contains(string(data), `"window_`) {
+		t.Fatalf("v12 file should drop legacy window fields: %s", data)
+	}
+}
+
 func TestSaveLoadRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "config.json")
 	store := NewStore(path)
@@ -465,9 +475,6 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	c.Sound = false
 	c.SoundName = SoundMarimba
 	c.Volume = 35
-	c.WindowWidth = 140
-	c.WindowHeight = 45
-	c.WindowPosition = &WindowPosition{X: -120, Y: 100}
 	c.Presets = append(c.Presets, NewPreset("Focus", 1500))
 	if err := store.Save(c); err != nil {
 		t.Fatalf("Save: %v", err)
@@ -481,10 +488,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	}
 	if got.Theme != ThemeRistretto || got.Sound || len(got.Presets) != 4 ||
 		got.Background != BackgroundStars || got.ReadableText || got.MiniTimerSettings() != c.MiniTimerSettings() ||
-		got.QuickCountdown != c.QuickCountdown || got.SoundName != SoundMarimba || got.Volume != 35 ||
-		got.WindowWidth != 140 || got.WindowHeight != 45 ||
-		got.WindowPosition == nil || got.WindowPosition.X != -120 ||
-		got.WindowPosition.Y != 100 {
+		got.QuickCountdown != c.QuickCountdown || got.SoundName != SoundMarimba || got.Volume != 35 {
 		t.Fatalf("round trip mismatch: %+v", got)
 	}
 	entries, err := os.ReadDir(filepath.Dir(path))

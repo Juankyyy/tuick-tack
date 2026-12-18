@@ -466,11 +466,7 @@ const (
 	SettingsCompletionNote          = Key("settings.completion.note")
 	SettingsAdvanced                = Key("settings.advanced")
 	SettingsAdvancedTitle           = Key("settings.advanced.title")
-	SettingsAdvancedHint            = Key("settings.advanced.hint")
-	SettingsWindowReset             = Key("settings.window.reset")
-	SettingsWindowResetNote         = Key("settings.window.reset.note")
-	SettingsWindowResetDone         = Key("settings.window.reset.done")
-	SettingsWindowResetFailed       = Key("settings.window.reset.failed")
+	SettingsBackHint                = Key("settings.back.hint")
 	NotifyCompletionTitle           = Key("notify.completion.title")
 	NotifyCompletionBody            = Key("notify.completion.body")
 
@@ -781,7 +777,7 @@ var texts = map[Key]string{
 	HelpTheme:             "[t] themes (idle only)",
 	HelpBackground:        "[b] background",
 	HelpReadable:          "[n] readable bands",
-	HelpReadableNote:      "only with None background",
+	HelpReadableNote:      "takes effect with None background",
 	HelpMiniTimer:         "[M] mini timer",
 	HelpMiniTimerSettings: "[w] mini timer settings",
 	HelpSettings:          "[,] Settings",
@@ -945,11 +941,7 @@ var texts = map[Key]string{
 	SettingsCompletionNote:          "Silent toast when the TUI is unfocused",
 	SettingsAdvanced:                "Advanced",
 	SettingsAdvancedTitle:           "Settings / Appearance / Advanced",
-	SettingsAdvancedHint:            "[Enter] Reset  [Esc] Back",
-	SettingsWindowReset:             "Reset window placement",
-	SettingsWindowResetNote:         "Forgets the saved size and position.",
-	SettingsWindowResetDone:         "Window placement reset",
-	SettingsWindowResetFailed:       "Could not reset window placement",
+	SettingsBackHint:                "[Esc] Back",
 	NotifyCompletionTitle:           "Countdown complete",
 	NotifyCompletionBody:            "%s has finished.",
 

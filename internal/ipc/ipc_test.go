@@ -82,7 +82,7 @@ func (b *fakeBackend) Command(c *ipc.Session, msg protocol.ClientMessage) {
 func startServer(t *testing.T, path string) (*ipc.Server, *fakeBackend) {
 	t.Helper()
 	b := newFakeBackend()
-	srv := ipc.NewServer(path, "dev", b, true)
+	srv := ipc.NewServer(path, "dev", b)
 	b.srv = srv
 	if err := srv.Start(); err != nil {
 		t.Fatalf("Start: %v", err)
@@ -216,16 +216,23 @@ func TestCommandRepliesAndValidation(t *testing.T) {
 		t.Fatalf("error = %+v", em)
 	}
 
-	if err := c.Send(protocol.ClientMessage{Type: "wat"}); err != nil {
+	if err := c.Send(protocol.ClientMessage{Type: "set_window_size"}); err != nil {
 		t.Fatal(err)
 	}
-	msg = readUntil(t, c, "unknown command error", func(m protocol.ServerMessage) bool {
+	msg = readUntil(t, c, "retired window command error", func(m protocol.ServerMessage) bool {
 		_, ok := m.(protocol.ErrorMessage)
 		return ok
 	})
 	if em := msg.(protocol.ErrorMessage); em.Code != protocol.CodeInvalidCommand {
 		t.Fatalf("error = %+v", em)
 	}
+	if err := c.Send(protocol.ClientMessage{Type: protocol.TypeGetState}); err != nil {
+		t.Fatal(err)
+	}
+	readUntil(t, c, "state reply after retired command", func(m protocol.ServerMessage) bool {
+		_, ok := m.(protocol.StateMessage)
+		return ok
+	})
 }
 
 func TestProtocolMismatch(t *testing.T) {
@@ -328,7 +335,7 @@ func TestServerPathUnique(t *testing.T) {
 	srv, _ := startServer(t, path)
 	defer srv.Close()
 	b2 := newFakeBackend()
-	srv2 := ipc.NewServer(path, "dev", b2, true)
+	srv2 := ipc.NewServer(path, "dev", b2)
 	if err := srv2.Start(); err == nil {
 		srv2.Close()
 		t.Fatal("second server on the same pipe path should fail")

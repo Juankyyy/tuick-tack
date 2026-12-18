@@ -30,10 +30,9 @@ type Backend interface {
 
 // Server accepts clients and broadcasts state/config messages.
 type Server struct {
-	path       string
-	version    string
-	backend    Backend
-	withWindow bool
+	path    string
+	version string
+	backend Backend
 
 	ln         net.Listener
 	mu         sync.Mutex
@@ -54,15 +53,12 @@ type outbound struct {
 	ack  chan struct{}
 }
 
-// NewServer creates a server for path. withWindow makes the handshake carry the
-// TUI window placement; macOS omits it because the app does not move windows.
-// Start must be called before Dial.
-func NewServer(path, appVersion string, backend Backend, withWindow bool) *Server {
+// NewServer creates a server for path. Start must be called before Dial.
+func NewServer(path, appVersion string, backend Backend) *Server {
 	return &Server{
 		path:       path,
 		version:    appVersion,
 		backend:    backend,
-		withWindow: withWindow,
 		clients:    make(map[*Session]struct{}),
 		acceptDone: make(chan struct{}),
 	}
@@ -137,18 +133,7 @@ func (s *Server) handleConn(conn net.Conn) {
 	}
 	// Queue the handshake and first snapshot under the registration lock so
 	// concurrent preference and state broadcasts cannot skip the new client.
-	var cfg config.Config
-	if backend, ok := s.backend.(interface {
-		WindowPlacementSnapshot() (config.Config, uint64)
-	}); s.withWindow && ok {
-		cfg, c.windowGeneration = backend.WindowPlacementSnapshot()
-	} else {
-		cfg = s.backend.Config()
-	}
-	helloReply := protocol.NewHello(s.version, cfg, s.backend.Update(), s.withWindow)
-	if helloReply.Window != nil {
-		helloReply.Window.Generation = c.windowGeneration
-	}
+	helloReply := protocol.NewHello(s.version, s.backend.Config(), s.backend.Update())
 	if backend, ok := s.backend.(interface{ StartupSetting() *bool }); ok {
 		helloReply.Startup = backend.StartupSetting()
 	}
@@ -269,20 +254,15 @@ func (s *Server) closeWith(notice []byte) error {
 // Session is a server-side connection. It is safe to use Send from any
 // goroutine.
 type Session struct {
-	server           *Server
-	conn             net.Conn
-	dec              *json.Decoder
-	send             chan outbound
-	done             chan struct{}
-	once             sync.Once
-	windowGeneration uint64 // Owned by the session's command loop after registration.
-	focusSeq         uint64 // Protected by server.mu.
-	tuiFocused       bool   // Protected by server.mu.
+	server     *Server
+	conn       net.Conn
+	dec        *json.Decoder
+	send       chan outbound
+	done       chan struct{}
+	once       sync.Once
+	focusSeq   uint64 // Protected by server.mu.
+	tuiFocused bool   // Protected by server.mu.
 }
-
-func (c *Session) WindowGeneration() uint64 { return c.windowGeneration }
-
-func (c *Session) SetWindowGeneration(generation uint64) { c.windowGeneration = generation }
 
 // SetTUIFocus records focus for this connection only. Async IPC sends that
 // arrive out of order cannot overwrite a more recent focus event.
