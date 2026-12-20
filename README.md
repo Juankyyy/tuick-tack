@@ -520,7 +520,7 @@ macOS build is explicitly requested.
 | TUI cannot connect | The TUI starts the daemon itself; check `%LOCALAPPDATA%\tuick-tack\logs\tuick-tack.log`. |
 | No sound | Check the system volume and output device, and confirm that **Settings → Sound** is enabled with volume above 0%. The countdown still finishes visually. |
 | Tray icon missing | Windows hides new tray icons; open the overflow chevron. |
-| Very small window | Below 48×22 the TUI switches to a plain-text compact view (clock, label, state and essential keys); the styled layout returns above that size. |
+| Very small window | Below 48×22 the TUI switches to a plain-text compact view (clock, label, state and essential keys). In the styled view, the countdown uses wider digits whenever they fit. |
 | Presets disappeared | A corrupt config is backed up and defaults are restored. Look for `config.bad-*.json` in `%APPDATA%\tuick-tack`. |
 | No update notice | Release builds check once at startup and every 24 h; `dev` builds do not. Run `tuick-tack --check-updates` and check the daemon log. |
 | No Windows notification | Check **Settings > System > Notifications** for Tuick-Tack and turn off Focus Assist. |

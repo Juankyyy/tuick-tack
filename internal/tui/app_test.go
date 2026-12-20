@@ -1418,6 +1418,43 @@ func TestFinishWordsVaryAndNeverRepeat(t *testing.T) {
 	}
 }
 
+func TestCountdownScaleFitsAvailableWidth(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		width     int
+		height    int
+		input     string
+		text      string
+		wantScale int
+	}{
+		{"wide and short", 109, 24, "", "00:00", 2},
+		{"wide enough at minimum height", 66, 22, "", "00:00", 2},
+		{"one column too narrow", 65, 40, "", "00:00", 1},
+		{"hour preview fits", 90, 24, "2h", "2:00:00", 2},
+		{"hour preview needs smaller scale", 80, 24, "2h", "2:00:00", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := testModel(tc.width, tc.height)
+			m.input = tc.input
+			lines := strings.Split(assertFrame(t, m, tc.width, tc.height), "\n")
+			l := m.layout(tc.width, tc.height)
+			minX, maxX := tc.width, -1
+			for _, line := range lines[l.heroY : l.heroY+bigfont.GlyphH] {
+				for x, r := range []rune(line) {
+					if r == '█' {
+						minX = min(minX, x)
+						maxX = max(maxX, x)
+					}
+				}
+			}
+			want := bigfont.Width(tc.text, tc.wantScale)
+			if got := maxX - minX + 1; got != want {
+				t.Fatalf("%q spans %d columns at %dx%d, want %d", tc.text, got, tc.width, tc.height, want)
+			}
+		})
+	}
+}
+
 func TestFinishedWordUsesWideScale(t *testing.T) {
 	for _, size := range [][2]int{{100, 30}, {106, 30}, {120, 40}} {
 		m, _ := testModel(size[0], size[1])

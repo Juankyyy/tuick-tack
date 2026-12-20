@@ -718,7 +718,8 @@ func (m *Model) drawHero(c *canvas.Canvas, y, x, w int) {
 			scale = 2
 			proportional = true
 		}
-	} else if m.width >= 100 && m.height >= 30 {
+	} else {
+		// The scale only changes the width; use 2x if the clock fits below.
 		scale = 2
 	}
 	bw := bigfont.Width(text, scale)
