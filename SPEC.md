@@ -34,7 +34,7 @@ Windows es la única plataforma soportada y no cambia de comportamiento. El port
 | Plataformas | Windows 10/11 x64 (soportada); macOS 13+ universal (congelada, build manual) sobre una sola base de código |
 | TUI | `charm.land/bubbletea/v2` v2.1.1 + `charm.land/lipgloss/v2` v2.1.0 |
 | Bandeja | `fyne.io/systray` v1.12.2: Go puro en Windows; cgo/Cocoa en macOS. Sin cgo en macOS, tray no-op |
-| Mini timer | Overlay Win32 `WS_EX_NOACTIVATE` sobre una barra horizontal; ajustes en **Settings → Mini timer** o con `w`, toggle en la bandeja, menú del widget o `M`; solo Windows |
+| Mini timer | Overlay Win32 `WS_EX_NOACTIVATE` sobre una barra horizontal; ajustes en **Settings → Mini timer** o con `w`; control también con `M` o desde el widget; solo Windows |
 | IPC | Named pipe de `github.com/Microsoft/go-winio` en Windows; Unix domain socket en macOS; mensajes JSON iguales |
 | Instancia | Mutex con nombre de Win32 en Windows; `flock` en macOS |
 | Autostart | Registro `HKCU\...\Run` en Windows; LaunchAgent en `~/Library/LaunchAgents` en macOS |
@@ -119,8 +119,8 @@ La lógica compartida no llama a APIs de plataforma. Cada capacidad vive detrás
 | TUI, daemon, motor, presets, temas, fondos, stats | Igual | Igual |
 | IPC | Named pipe `go-winio`, ACL por usuario | Unix socket `0600` en `~/Library/Caches/tuick-tack/daemon-<uid>.sock` |
 | Instancia única | `CreateMutexW` + pipe | `flock` de `daemon.lock`/`tui.lock` |
-| Menú | Bandeja `systray`, ICO; clic izquierdo abre/enfoca la TUI | Menu bar `systray` con cgo y PNG 32 px; el clic abre el menú y `Open Tuick-Tack` abre la TUI |
-| Mini timer | Overlay `WS_EX_NOACTIVATE` en el hueco izquierdo de la barra; toggle en la bandeja, menú del widget o `M` | No hay overlay; el menu bar ya muestra el tiempo |
+| Menú | Icono ICO en `systray`; clic izquierdo abre/enfoca la TUI y clic derecho abre el menú redondeado Catppuccin | Menu bar `systray` con cgo y PNG 32 px; el clic abre el menú y `Open Tuick-Tack` abre la TUI |
+| Mini timer | Overlay `WS_EX_NOACTIVATE` en el hueco izquierdo de la barra; Settings, menú del widget o `M` | No hay overlay; el menu bar ya muestra el tiempo |
 | Segunda TUI | Enfoca la ventana existente | Activa Terminal con `open -a` (best effort) y sale |
 | Sonido | `PlaySoundW` con WAV escalado | `afplay` con el mismo WAV escalado |
 | Autostart | `HKCU\...\Run`, `--daemon --hidden` | LaunchAgent `com.juankyyy.tuick-tack.plist` |
@@ -165,10 +165,10 @@ Estados: `idle` → `running` ⇄ `paused` → `finished` → `idle` (dismiss/st
 - Pausa: `remaining` se guarda; `resume` fija `deadline = now + remaining`.
 - Ticker de 100 ms. Al cruzar 0: estado `finished`, `finish_seq++`, se emite **una** vez.
 - `adjust ±60 s`: mueve el deadline/remaining, con clamp a 0; si llega a 0, finaliza.
-- `start` con un timer activo **reemplaza** el actual. La bandeja lo hace directo; la TUI muestra un toast “replaced”.
+- `start` con un timer activo **reemplaza** el actual en la TUI (toast “replaced”) y el menú congelado de macOS. El menú de Windows solo permite iniciar presets desde `idle` o `finished`.
 - `restart`: repite la última duración/etiqueta.
 - `dismiss`: vuelve a idle; para el sonido.
-- En Windows, el daemon devuelve `finished` a `idle` a los 30 s del fin si sigue en ese estado. Difunde `idle` a los clientes y actualiza el icono, el tooltip, el ítem de estado y Stop de la bandeja. Se conservan el historial y los datos del último countdown para el comando `restart`.
+- En Windows, el daemon devuelve `finished` a `idle` a los 30 s del fin si sigue en ese estado. Difunde `idle` a los clientes, actualiza el icono y el tooltip y deja de ofrecer **Dismiss**. Se conservan el historial y los datos del último countdown para el comando `restart`.
 - Un solo timer. La UI no calcula la verdad: pinta el estado del daemon e interpola localmente entre snapshots para que la barra vaya suave.
 
 Campos de estado:
@@ -251,7 +251,7 @@ Daemon → cliente:
 
 `notes` es el `body` de la release (Markdown UTF-8) recortado a 16 KiB. No es estado de la app: la TUI extrae su sección `What's new`, la limpia y la pinta en el diálogo; el daemon solo lo cachea y lo transporta.
 
-En Windows, `hello.config` y los broadcasts `config` incluyen el objeto opcional `mini_timer` (`enabled`, `primary_only`, `allow_fullscreen`, `theme`). Para cambiarlo, `set_mini_timer` actualiza solo los campos enviados; `theme` vacío vuelve a sincronizarlo con la TUI. El daemon publica los cambios, incluidos los de la bandeja y el menú del widget. Sin ese objeto, la TUI no abre el panel y mantiene el atajo `toggle_mini_timer`. No sube `Protocol`.
+En Windows, `hello.config` y los broadcasts `config` incluyen el objeto opcional `mini_timer` (`enabled`, `primary_only`, `allow_fullscreen`, `theme`). Para cambiarlo, `set_mini_timer` actualiza solo los campos enviados; `theme` vacío vuelve a sincronizarlo con la TUI. El daemon publica los cambios, incluidos los del menú del widget. Sin ese objeto, la TUI no abre el panel y mantiene el atajo `toggle_mini_timer`. No sube `Protocol`.
 
 `hello.startup` publica el estado de autostart del registro. Los booleanos opcionales `reduce_motion` y `completion_notifications` llegan en `hello.config` y `config`. Son cambios aditivos: si falta una capacidad, Settings deshabilita esa fila.
 
@@ -303,7 +303,7 @@ Rutas de config e historial vía `os.UserConfigDir`/`os.UserCacheDir`; el histor
 - `quick_countdown` (por defecto `open_tui`) elige cómo presenta el countdown un comando de terminal con duración: `open_tui` abre la TUI en la misma pestaña o enfoca la existente; `background` imprime la confirmación y deja el countdown en la bandeja. Se cambia con `,` → **Settings** en la TUI, que envía `set_quick_countdown`; el daemon es el único que lo guarda y lo difunde. Un valor ausente se normaliza a `open_tui`, uno desconocido invalida la config como cualquier otro ajuste.
 - `mini_timer` (por defecto `true`) activa el overlay en Windows. `mini_timer_primary_only` lo limita a la pantalla principal, `mini_timer_fullscreen` permite intentar dibujarlo sobre fullscreen (ambos por defecto `false`) y `mini_timer_theme` selecciona un tema propio (vacío sigue la TUI). Son preferencias de presentación.
 - Sonido por defecto `digital`; volumen por defecto 80, rango 0..100 y pasos de 5 en la UI.
-- **Settings → General → Start with Windows** comparte con la bandeja la entrada del registro que arranca el daemon oculto al iniciar sesión; no se guarda en JSON.
+- **Settings → General → Start with Windows** controla la entrada del registro que arranca el daemon oculto al iniciar sesión; no se guarda en JSON.
 - **Settings → Alerts → Completion notifications** muestra un toast silencioso solo cuando termina la cuenta y la TUI no tiene el foco. El daemon usa el último evento de foco de la conexión activa; si el terminal aún no ha reportado foco, usa la detección de ventana de Windows. Es independiente de Sound y está desactivado inicialmente.
 - **Settings → Appearance → Advanced → Reduce motion** mantiene fijo el fondo, desactiva pulsos, destellos y confeti sin alterar el contador. El mini timer omite el confeti y los destellos, y sus transiciones de ventana siguen respetando el ajuste de Windows.
 - Migración a v12 al cargar: conserva las demás preferencias y descarta los antiguos `window_width`, `window_height` y `window_position`; v1 fija `sound_name=digital` y `volume=80`; v1–v4 fijan `background=aurora`; v1–v5 fijan `readable_text=true`; v1–v6 fijan `mini_timer=true`; v1–v7 traducen `midnight`→`catppuccin`, `ember`→`ristretto` y `mono`→`vantablack`. v9 conserva el interruptor `mini_timer` y añade los valores por defecto automático, fullscreen off y tema sincronizado. v10 añade `quick_countdown=open_tui` por defecto. v11 añade `reduce_motion=false` y `completion_notifications=false`. El daemon guarda la config migrada al arrancar.
@@ -332,7 +332,7 @@ Rutas de config e historial vía `os.UserConfigDir`/`os.UserCacheDir`; el histor
 - **Estadísticas:** pestaña a pantalla completa con `s` (hoja sobre el escenario atenuado, como el diálogo de actualización). Cuatro secciones con `←/→`, `Tab` o `1..4`: **overview** (cabecera con el rango seleccionado; KPIs de foco, sesiones, `% of finished` —completed/(completed+stopped), las reemplazadas no penalizan— y delta contra la ventana anterior, en una o dos líneas según el ancho; barras de foco de los últimos 7 o 30 días con medio bloque, hoy en accent2 y etiquetas de día con el mes en los cambios; cabecera `records` all-time con racha actual, mejor racha —días con al menos una sesión—, día y hora más activos y sesión más larga con su etiqueta cuando cabe); **activity** (heatmap de hasta 53 semanas con celdas de fondo, 5 niveles por cuartiles de los días activos, etiquetas de mes/día desde `copy` y detalle del día al pasar el ratón —hoy por defecto—; dos celdas por día cuando el ancho lo permite y una si no, mostrando las semanas que caben; resumen de foco y sesiones de la ventana visible con leyenda `less/more`; foco por hora de inicio y por día de la semana, ambos all-time, con títulos separados y barras de hora de dos celdas si hay ancho; frase de insight si queda sitio; la sección adapta huecos e insight a la altura y puede requerir scroll a 48×22 y 80×24); **presets** (barras horizontales por etiqueta con duración, sesiones y `% of finished`, más el top por foco y la media); **recent** (últimas 20 sesiones con hora de inicio —`yesterday` si cabe, `yest` si no—, planificado, etiqueta y `✓ completed` / `· stopped at 4m` / `· replaced at 8m`). `t` cicla 7/30/90/all solo en el overview; el resto de secciones lo ignora y su hint no lo anuncia. El KPI usa el rango elegido; las barras son siempre la ventana diaria reciente y su note dice `last N days`, nunca el rango. `↑/↓`, `PgUp`/`PgDn`, `Home`/`End` y la rueda desplazan; `Esc` o `s` cierran. Bajo 48×22 no se dibuja y `s` se ignora; a 48×22 no hay recorte horizontal y el activity puede desplazarse en vertical. Abrir la pestaña no toca el timer; un final la cierra para enseñar la celebración, y un stop o un reemplazo desde la bandeja la dejan abierta y refrescan los datos.
 - **Desconectado:** banner “Daemon disconnected — retrying…” y comandos deshabilitados.
 - **Actualización disponible:** a la derecha de la marca y su versión, en la fila de la cabecera, `[Update available →]` en degradado animado entre `accent` y `accent2` del tema (Pulse, negrita; la fase avanza ~1,4 rad/s con el tick de 10 Hz). Es clicable y abre el diálogo de actualización; al pasar el ratón por encima se pinta un fondo suave en toda la etiqueta. La flecha `→` es la pista estática de que abre algo. Si el estado no deja sitio, cae a `[Update →]`; si tampoco entra, no se dibuja. En los temas grises (Vantablack) el barrido se ve como un degradado de grises. El modo compacto añade una línea de texto sin click.
-- **Buscar actualizaciones:** `u` en la pantalla principal pide una comprobación manual al daemon. Si ya hay una release conocida, `u` abre el diálogo en vez de volver a comprobar. Mientras comprueba, la línea de estado dice `Checking for updates…`; al terminar muestra un toast interno: `vX available`, `Up to date (latest vX)` o `Update check failed`. `u` funciona también en el modo compacto, pero allí no se dibuja el diálogo; la instalación requiere una ventana de al menos 48×22. La comprobación iniciada desde la bandeja o el menu bar muestra un toast nativo (WinRT en Windows, osascript en macOS; ver §12).
+- **Buscar actualizaciones:** `u` en la pantalla principal pide una comprobación manual al daemon. Si ya hay una release conocida, `u` abre el diálogo en vez de volver a comprobar. Mientras comprueba, la línea de estado dice `Checking for updates…`; al terminar muestra un toast interno: `vX available`, `Up to date (latest vX)` o `Update check failed`. `u` funciona también en el modo compacto, pero allí no se dibuja el diálogo; la instalación requiere una ventana de al menos 48×22.
 - **Diálogo de actualización:** modal `Update available` con la transición `vActual → vNueva` en el tono apagado del texto secundario (estática en el diálogo de elección; en progreso un brillo suave la recorre), una etiqueta `Installed · <carpeta>` o `Portable · tuick-tack.exe` (Windows) y los dos tipos en una fila compacta: la copia en uso primera y seleccionada (`› Setup · Installed` o `› Portable · In use`) y la otra al lado (`Portable · Not in use`, `Not installed` o `Not available` si falta el asset). A 44 columnas los dos chips se apilan. `Tab` cambia de copia cuando la release trae ambos assets; el hint anuncia `[Tab] type` cuando cabe. `←`/`→` mueven el foco entre la fila horizontal `install`/`download`, `github` y `later`; `Enter` ejecuta. Si el otro tipo falta, su fila muestra `Not available` y no se puede seleccionar. Al elegir la otra copia aparece una sola línea en ámbar, `This is not the copy you use; settings carry over.` (dos líneas por debajo de 50 columnas); no hay confirmación aparte. Si la release trae notas utilizables, el modal crece a 22 filas a 80×24 y a 30 filas a 120×40 y añade un panel `What's new in vNueva` con cabecera de sección en acento, viñetas, 8/16 líneas visibles y barra de scroll; `↑`/`↓` (una línea), `PgUp`/`PgDn` (una página), `Home`/`End` y la rueda desplazan las notas sin cambiar la copia ni las acciones. Sin notas el diálogo vuelve a 18 filas y no reserva el panel. El hint completo es `[Enter] select · [Tab] type · [↑/↓] notes · [Esc] later`; si no cabe, se quitan por este orden `[g] github`, las notas y `[Tab]` (`g` sigue abriendo GitHub y el botón `github` está a la vista). `g` abre GitHub, `Esc` cierra; `d`/`i` ya no existen y `←`/`→` no se anuncian como atajo. Mientras se instala, el modal pasa a progreso (`Downloading…`, `Verifying…`, `Installing…`) con barra, porcentaje y pasos `Download · Verify · Install · Reopen`. Si hay un countdown corriendo o pausado, aparece `Countdown active` con el tiempo que se perderá y `[Enter] continue` / `[Esc] back`; el daemon exige el `force` de esa segunda confirmación. El resultado del portable muestra la ruta en Descargas, `[o] open folder` y `[Enter] close`; un fallo muestra `Update failed` con `[Enter] try again`, `[g] github` y `[Esc] close`. En macOS no hay chips ni `Tab`: el diálogo muestra una sola acción `download for macOS`, el badge `Installed · <ruta>` o `Portable · Tuick-Tack.app` y los textos `macOS update` y `Unzip it and replace the current Tuick-Tack.app.`; el progreso usa `Download · Verify · Done`.
 
 ### Layout
@@ -477,38 +477,31 @@ caiga al tema por defecto.
 
 ### Menú
 
-```
-Tuick-Tack · 04:32 remaining
-Update available: v0.2.0
-Check for updates
-──────────────────────────
-Open Tuick-Tack
-Start              ▸ 5 min · 10 min · 15 min · Custom…
-Pause / Resume
-Stop
-Sound              ✓
-Sound settings     ▸ Chime · Marimba · Digital · Deep · Pulse · Coin · Wave · Blip · Preview
-Volume 80%         ▸ -5% · +5% · 0% · 25% · 50% · 75% · 100%
-Start with Windows / Start at login
-Mini timer         ✓
-──────────────────────────
-Quit
-```
+En Windows, el clic izquierdo abre o enfoca la TUI. El derecho abre una ventana Win32
+Catppuccin Mocha con esquinas redondeadas de 8 px y borde discreto de 1 px, escalados por
+DPI, también en el submenú de presets. Se puede usar con ratón o con flechas, `Enter` y
+`Esc`. Se usa el menú nativo si está activo Alto contraste, se detecta un lector de pantalla
+o no se puede abrir la ventana. `Shift` + clic derecho también abre el menú nativo.
+La cabecera solo aparece en `running` y `paused` y muestra la etiqueta si existe, el
+tiempo restante y el estado. El tooltip del icono conserva su estado habitual.
 
-- **Clic izquierdo (Windows):** abre la TUI (`SetOnTapped`).
-- **Clic derecho (Windows):** menú. No se define `SetOnSecondaryTapped` para que systray muestre el menú.
-- **Clic en macOS:** abre el menú; la TUI se abre con el ítem **Open Tuick-Tack** (no se usa `SetOnTapped`).
-- **Status:** ítem deshabilitado con el tiempo restante; se actualiza a 1 Hz mientras corre. En macOS el tiempo se pinta junto al icono del menu bar.
-- **Update available:** aparece solo cuando el daemon conoce una release más nueva; `Update available: vX.Y.Z`, habilitado y abre la release en el navegador. Se crea oculto justo después del status, así que al mostrarse conserva esa posición. No admite color: es un menú nativo.
-- **Check for updates:** siempre visible. Pide una comprobación manual al daemon, muestra `Checking for updates…` y se deshabilita mientras corre, y luego queda como `Up to date (vX)` o `Update check failed` (se puede volver a pulsar). Cada comprobación desde aquí lanza además un toast nativo con el resultado (WinRT en Windows, osascript en macOS); en Windows el de una release nueva abre la página al pulsar el cuerpo, en macOS no hay clic.
-- **Start:** submenú reconstruido cuando cambian los presets; “Custom…” abre la TUI con el input enfocado.
-- **Pause / Resume:** un solo ítem con título dinámico; habilitado según estado.
-- **Stop:** habilitado en running/paused/finished; en finished actúa como dismiss.
-- **Sound:** check; persiste en config y silencia el sonido de fin.
-- **Sound settings:** submenú con los ocho sonidos y check en el activo; Preview reproduce la selección. Elegir un sonido previsualiza si Sound está activo.
-- **Volume:** submenú con título dinámico; -5%/+5% y atajos 0/25/50/75/100. Cada cambio previsualiza si Sound está activo.
-- **Start with Windows / Start at login:** check. En Windows lee/escribe `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, valor `TuickTack` apuntando a `"tuick-tack.exe" --daemon --hidden`; sin admin. Al arrancar, el daemon migra un valor antiguo de `tuick-tack-tray.exe` para conservar el ajuste. En macOS crea/borra `~/Library/LaunchAgents/com.juankyyy.tuick-tack.plist` con `RunAtLoad=true` y `KeepAlive=false`, apuntando al binario del `.app` con `--daemon --hidden`; `launchctl bootstrap/bootout gui/$(id -u)` aplica el cambio y el plist se reescribe al arrancar si la app se movió. En builds de `go run` el autostart queda deshabilitado: la ruta del ejecutable es temporal.
-- **Mini timer:** check solo en Windows. Activa el overlay de la barra de tareas y persiste en `mini_timer`; por defecto está activado. En macOS el ítem no se crea: el menu bar ya muestra el tiempo junto al icono.
+| Estado | Controles visibles, en orden |
+|---|---|
+| `idle` | **Start** |
+| `running` | **Pause**, **Stop** |
+| `paused` | **Resume**, **Stop** |
+| `finished` | **Start**, **Dismiss** |
+
+**Start** lista solo los presets guardados y se oculta si no hay ninguno. El daemon rechaza
+la selección de un preset de bandeja si entretanto se inició otra cuenta. **Dismiss**
+limpia el estado terminado sin cancelar una cuenta activa. **Open Tuick-Tack** aparece
+después de los controles y **Quit** al final, tras un separador. Sonido, volumen, inicio
+con Windows y mini timer se gestionan en Settings; las actualizaciones, con `u` en la TUI.
+
+El menú congelado de macOS conserva el clic para abrirlo, el tiempo junto al icono y sus
+opciones anteriores, incluidas **Check for updates**, **Custom…**, sonido, volumen y
+**Start at login**. Su aviso **Update available** abre la release en el navegador.
+
 - **Quit:** cierra el loop y llama a `systray.Quit()`; avisa `daemon_closing` a las TUIs conectadas antes de cerrar el pipe/socket, para que la TUI se cierre en vez de relanzar un daemon. Después para el sonido.
 
 ### Mini timer (solo Windows)
@@ -531,8 +524,8 @@ Windows 11 no permite incrustar widgets de terceros en la barra de tareas: los d
 ### Actualizaciones
 
 - El daemon comprueba `https://api.github.com/repos/Juankyyy/tuick-tack/releases/latest` al arrancar (en segundo plano, sin bloquear tray/IPC) y después cada 24 h. Si falla (offline, proxy, 403 por rate limit), reintenta a las 6 h; solo queda en el log, sin toast.
-- La comprobación manual se pide desde la bandeja (**Check for updates**) o desde la TUI con `u`. El daemon la ejecuta en una goroutine (las comprobaciones manuales y automáticas se serializan), actualiza la caché y responde `update_result` al cliente que la pidió; el estado de la bandeja pasa a `Checking…`, `Up to date (vX)` o `Update check failed`.
-- La comprobación iniciada desde la bandeja/menu bar muestra un toast nativo con el resultado: `Update available` (con la versión), `You're up to date` (con la versión actual) o `Update check failed`. En Windows usa `Windows.UI.Notifications` vía `github.com/mtunjic/winrt-toast` v1.2.0 (COM puro, sin cgo ni PowerShell) y el toast de una release nueva abre la página al pulsarlo. En macOS usa `osascript -e 'display notification ...'`; no hay clic. Las comprobaciones automáticas y las iniciadas desde la TUI no muestran toast del sistema; la TUI ya tiene su propio aviso.
+- La comprobación manual se pide en la TUI con `u`, o con **Check for updates** en el menú congelado de macOS. El daemon serializa las comprobaciones, actualiza la caché y responde `update_result` al cliente que la pidió.
+- La comprobación iniciada desde el menú de macOS muestra el resultado en el menú y en una notificación nativa con `osascript`. Las comprobaciones automáticas y las iniciadas desde la TUI no muestran un toast del sistema; la TUI ya tiene su propio aviso.
 - En Windows el toast usa el AUMID `Juankyyy.TuickTack`, registrado una vez en `HKCU\Software\Classes\AppUserModelId` con `DisplayName=Tuick-Tack`. No requiere admin ni acceso directo en el menú Inicio para mostrarse; el `CustomActivator` solo haría falta para recibir callbacks, que no se usan (los toasts con release usan activación por protocolo). Focus Assist o las notificaciones desactivadas para la app pueden ocultarlo; el estado de la bandeja sigue siendo la fuente de verdad. En macOS las notificaciones las muestra el sistema y el usuario puede desactivarlas en Ajustes.
 - Solo builds de release: `buildinfo.Version == "dev"` no comprueba automáticamente; la comprobación manual sí funciona en `dev`, pero `install_update` y `download_portable` se rechazan en builds `dev` porque el ejecutable es temporal. `tuick-tack --check-updates` hace una pasada y la imprime.
 - Comparación semver propia (`internal/update`): acepta `v`, ignora metadata de build, pre-release antes que release; `dev` ordena antes que cualquier versión.
@@ -587,7 +580,7 @@ Windows 11 no permite incrustar widgets de terceros en la barra de tareas: los d
 - Reproducción macOS: `afplay <ruta>` con el mismo WAV escalado; el proceso se mata al parar, cambiar de sonido o volumen, o al dismiss.
 - Parar: `PlaySoundW(nil, 0, 0)` en Windows y matar `afplay` en macOS, al dismiss, repetir, nuevo start, cerrar el modal o cambiar de sonido/volumen.
 - Volumen 0 no reproduce nada. `sound=false` silencia el fin; el preview explícito funciona salvo a volumen 0.
-- Elegir sonido o cambiar volumen desde la TUI o la bandeja/menu bar previsualiza si `sound=true`; el preview no altera el volumen del sistema.
+- Elegir sonido o cambiar volumen desde la TUI o el menú congelado de macOS previsualiza si `sound=true`; el preview no altera el volumen del sistema.
 - Fallo de caché o audio → log y seguir; la bandeja/menu bar y la TUI avisan igual.
 - `SND_MEMORY` no se usa (no combina con `SND_ASYNC`); se usa archivo.
 
@@ -739,26 +732,26 @@ Módulo Go provisional: `tuick-tack` (local). Se puede cambiar a una ruta de Git
 2. Iniciar 1 min; pausar/reanudar desde TUI y bandeja; ajustar ±1 min.
 3. Cerrar la TUI con el timer corriendo → el tooltip cuenta; a 0 suena el sonido elegido; icono alerta.
 4. Abrir la TUI después → pantalla de final con confeti; `r` repite; `Enter` cierra.
-5. Lanzar un preset desde la bandeja con la TUI cerrada → sonido y alerta.
+5. Con la TUI cerrada, abrir la bandeja en reposo y lanzar un preset. Comprobar **Pause**, **Resume** y **Stop** al cambiar de estado, sin **Start** mientras la cuenta está activa. Al terminar, comprobar el sonido y usar **Dismiss**; repetir dejando que vuelva a `idle` automáticamente. Sin presets, **Start** no aparece. Probar el menú y submenú oscuros con ratón, flechas, `Enter` y `Esc` a 100/125/150 % y comprobar los colores del sistema en Alto contraste.
 6. Añadir/editar/borrar preset → el submenú se actualiza; persistencia tras reiniciar.
 7. Entradas `25`, `12:30`, `90s`, `1h30m`, inválida.
-8. Settings: abrir por teclado y ratón, entrar en **Theme** y recorrer los 13 temas; cancelar y aplicar, comprobando que vuelve a la fila y que el tema aplicado persiste. Abrir **Sound**, recorrer los ocho sonidos y probar 0/5/50/80/100 %; preview con `Space`; mute. Dejar que el contador llegue a cero con Sound abierto y comprobar que se ve la celebración y suena la alarma. En la bandeja, probar “Start with Windows” on/off y “Quit”.
+8. Settings: abrir por teclado y ratón, entrar en **Theme** y recorrer los 13 temas; cancelar y aplicar, comprobando que vuelve a la fila y que el tema aplicado persiste. Abrir **Sound**, recorrer los ocho sonidos y probar 0/5/50/80/100 %; preview con `Space`; mute. Dejar que el contador llegue a cero con Sound abierto y comprobar que se ve la celebración y suena la alarma. Probar **Start with Windows** en Settings y **Quit** en la bandeja.
 9. Migrar una config antigua a v12. Comprobar que conserva las preferencias: v1 toma Digital/80, v2 y posteriores conservan sonido y volumen, y los campos antiguos de geometría ya no se guardan.
 10. 48×22, 80×24 y 120×40; resize durante el confeti; con una TUI abierta, el clic en la bandeja la enfoca sin abrir otra; lanzar `tuick-tack.exe` a mano también la enfoca y sale.
 11. El daemon (`--daemon --hidden`) no muestra consola; la TUI sí.
 12. `dist/` contiene `tuick-tack.exe` y, con `-Version … -Installer`, `tuick-tack-setup.exe`; `go test`, build y ejecución desde `dist/`.
 13. Instalar con `tuick-tack-setup.exe` en `Documentos\tuick-tack`: aparece el acceso al menú Inicio y la entrada de desinstalación; el asistente enseña el panel de marca y la versión. Desinstalar deja `%APPDATA%\tuick-tack` y `%LOCALAPPDATA%\tuick-tack` intactos.
 14. Actualizar por encima de una instalación existente: se conserva el autostart y la config; la versión de Aplicaciones cambia. El setup silencioso no abre el asistente ni lanza la app por su cuenta.
-15. Compilar con `-Version v0.3.0 -Installer`, salir antes del daemon de la bandeja y abrir: aparece `[Update available]` junto a la marca, el ítem en la bandeja y el click abre el diálogo. `--check-updates` imprime el resultado. Sin red, arranca normal y no avisa de errores.
-16. Con una release real, pulsar `u`: la línea de estado muestra `Checking for updates…`, luego un toast interno (`vX available`, `Up to date…` o `Update check failed`) y el ítem de la bandeja refleja el mismo resultado. Repetirlo desde **Check for updates** de la bandeja: además debe salir un toast nativo de Windows; el de una release nueva abre la página al pulsar el cuerpo. La `u` debe verse atenuada debajo de los atajos, con una fila en blanco en medio, a 80×24.
+15. Compilar con `-Version v0.3.0 -Installer`, salir antes del daemon de la bandeja y abrir: aparece `[Update available]` junto a la marca y el clic abre el diálogo. `--check-updates` imprime el resultado. Sin red, arranca normal y no avisa de errores.
+16. Con una release real, pulsar `u`: la línea de estado muestra `Checking for updates…`, luego un toast interno (`vX available`, `Up to date…` o `Update check failed`). La `u` debe verse atenuada debajo de los atajos, con una fila en blanco en medio, a 80×24.
 17. Diálogo de actualización en la copia portable: el chip `Portable` sale primero como `In use` y seleccionado; `Tab` elige `Setup` (`Not installed`), aparece la línea ámbar `This is not the copy you use; settings carry over.` y la fila horizontal pasa a `install`. Si la release trae notas, el panel `What's new in vNueva` aparece con 8 líneas visibles a 80×24 y 16 a 120×40; `↑`/`↓`, `PgUp`/`PgDn`, `Home`/`End` y la rueda recorren las notas, la barra de scroll avanza y `Tab` sigue cambiando de copia sin perder la posición. Sin notas, el diálogo vuelve a 18 filas. `Enter` en `download` guarda `tuick-tack-vX.Y.Z.exe` en Descargas, muestra la ruta y `[o] open folder`; el timer sigue corriendo y la app no se cierra. En la copia instalada ocurre al revés: `Setup` primero como `Installed`, `Portable` como `Not in use`; `Enter` en `install` descarga el setup, pide confirmación si hay countdown, cierra la app, ejecuta el setup en silencio y reabre la TUI. Probar también un fallo de red y un checksum incorrecto: la versión vieja sigue.
-18. Desactivar las notificaciones de Tuick-Tack o activar Focus Assist: la comprobación sigue y el estado de la bandeja cambia, aunque el toast no se vea.
+18. Desactivar las notificaciones de Tuick-Tack o activar Focus Assist: la comprobación sigue y muestra su resultado en la TUI.
 19. Abrir el diálogo de actualización a 48×22: los chips de tipo se apilan, el panel de notas muestra menos líneas y el hint cae a la forma corta; comprobar que no hay runas anchas, solapes ni texto de control con una release que tenga emojis, enlaces y tablas. Repetir con una release sin sección `What's new`: debe caer al body completo, y con una sin `body`: el diálogo vuelve a 18 filas.
 20. Con la TUI abierta (con y sin timer, y con un modal abierto), pulsar **Quit** en la bandeja: la TUI sale, el icono desaparece y no reaparece un daemon. `q` sigue cerrando solo la TUI; `Shift+Q` cierra la TUI y el daemon (bandeja y mini timer incluidos) desde cualquier pantalla y sin relanzar un daemon.
 21. Actualizar con un countdown corriendo: la TUI pide confirmación, el timer se pierde si se continúa y la app vuelve con el nuevo binario; la config se conserva.
 22. Mover y redimensionar la ventana de la TUI: el layout se adapta al tamaño. Cerrar con `q` y reabrir desde la bandeja: la app no restaura esa geometría ni la guarda en `config.json`. Comprobar que la bandeja sigue enfocando una TUI ya abierta.
 23. Estadísticas: terminar un 5 min, parar otro antes de cero y reemplazar un tercero con un `start` nuevo. Abrir `s`: el overview suma las tres sesiones y el `% of finished` usa completed+stopped (el reemplazado no penaliza); con el rango de 7 días, las barras por día, la racha y el récord de sesión más larga cuadran. Cambiar a 30/90/all: la cabecera muestra el rango, el KPI cambia y el note de las barras dice la ventana real (`last N days`), no el rango. Revisar activity (heatmap de hasta 53 semanas; a 120×40 dos celdas por día, a 80×24 una; el ratón muestra el detalle de un día y el de hoy por defecto; resumen y leyenda `less/more`; hora de inicio y día, ambos all-time), presets (totales por etiqueta, sesiones y `% of finished`) y recent (`started`, `yesterday`/`yest`, y los tres outcomes). Reiniciar el daemon y reabrir: el historial sigue y `history.jsonl` tiene una línea por sesión. Repetir a 48×22, 80×24 y 120×40 con varios temas: a 48 el KPI se parte en dos líneas, el eje por hora cae bajo sus barras, las etiquetas de 30 días no se desplazan y el activity puede pedir scroll a 48×22 y 80×24; `t` solo cambia el rango en overview. Probar rueda, `PgUp`/`PgDn`, `Home`/`End` y un timer corriendo (abrir y cerrar la pestaña no lo toca).
-24. Mini timer: comprobar que el checkbox **Mini timer** aparece solo en Windows, viene activado y persiste tras reiniciar el daemon. Iniciar 1 min: el widget aparece con un fundido de ~160 ms y una subida de 3–4 px sobre el hueco izquierdo de la barra con `01:00` y la barra; pausar (ámbar), reanudar y esperar al final (`DONE!`, barra llena, confeti de fin una vez); el widget se desvanece solo a los 10 s y vuelve a aparecer al iniciar otro timer. Enfocar la TUI, apagar `mini_timer` o usar Hide debe desvanecerlo del todo, sin quedarse a medias. En idle desaparece. Enfocar la TUI lo desvanece en menos de un segundo; dejarla detrás lo vuelve a mostrar. Con la TUI en una pestaña inactiva de Windows Terminal debe seguir visible. Pulsar `M` en la TUI (idle, running, paused y finished): el checkbox de la bandeja cambia y el widget aparece/desaparece según el estado; `?` muestra la fila `[M] mini timer`.
+24. Mini timer: comprobar que **Settings → Mini timer → Enabled** viene activado y persiste tras reiniciar el daemon. Iniciar 1 min: el widget aparece con un fundido de ~160 ms y una subida de 3–4 px sobre el hueco izquierdo de la barra con `01:00` y la barra; pausar (ámbar), reanudar y esperar al final (`DONE!`, barra llena, confeti de fin una vez); el widget se desvanece solo a los 10 s y vuelve a aparecer al iniciar otro timer. Enfocar la TUI, apagar `mini_timer` o usar Hide debe desvanecerlo del todo, sin quedarse a medias. En idle desaparece. Enfocar la TUI lo desvanece en menos de un segundo; dejarla detrás lo vuelve a mostrar. Con la TUI en una pestaña inactiva de Windows Terminal debe seguir visible. Pulsar `M` en la TUI (idle, running, paused y finished): el interruptor en Settings cambia y el widget aparece/desaparece según el estado; `?` muestra la fila `[M] mini timer`.
 25. Mini timer: clic izquierdo abre/enfoca la TUI y lo desvanece; clic derecho abre Open/Pause/Resume/Stop/Hide mini timer; Hide desactiva el checkbox y persiste. Pasar el ratón: el puntero se vuelve una mano y el borde/panel se iluminan con una transición de ~160 ms (70 % accent, 6 % panel), sin activar la ventana; al salir vuelven con la misma transición. Salir y volver a entrar a mitad para comprobar que se invierte sin saltos. Las esquinas redondeadas mantienen el cursor normal fuera del widget. Comprobarlo en running/paused/finished. Probar varios temas y 100/125/150 % (sin suavizado ni solapes); auto-hide (solo con el cursor sobre la barra), fullscreen, menú Inicio/flyouts, reinicio de Explorer, multi-monitor y el posible solape con el botón de Widgets. Con **Animation effects** desactivado en Windows, el widget aparece y desaparece al instante y el hover también es inmediato; activarlo con la app abierta debe recuperar ambas animaciones sin reiniciar. En la barra superior horizontal debe seguir colocándose; en una barra vertical no debe dibujarse.
 26. Quick countdown: con el daemon cerrado, ejecutar `tuicktack 5m` → arranca el daemon oculto y abre la TUI en la misma pestaña (sin relanzar ni mover la ventana) con el countdown de 5 min ya en running. Cerrar la TUI, ejecutar `tuicktack 90s` → enfoca la TUI existente y no crea otra. Con la TUI abierta en otra ventana, probar `tuicktack 1h30m` y `tuicktack 12:30`. Pulsar `,`, cambiar **Quick countdown** a `Run in background`, comprobar que `config.json` guarda `quick_countdown: "background"`, reiniciar el daemon y ejecutar `tuicktack 1m` → imprime `Started 1 min countdown.`, vuelve al prompt sin abrir/enfocar la TUI, y la bandeja, el sonido y el mini timer funcionan con sus ajustes. Con un timer running y con uno paused, ejecutar `tuicktack 5m` en ambos modos → avisa de que hay un countdown activo, sale con error y no cambia tiempo, etiqueta, estado ni historial. Probar dos invocaciones concurrentes → solo una arranca. Probar `tuicktack nope`, `tuicktack 5m extra` y `tuicktack 0s` con el daemon cerrado → error, sin daemon ni TUI. Comprobar que `[,] Settings` se ve en la pantalla principal y en `?`, que `w` sigue abriendo Mini timer y que Help, Settings y sus subpaneles no tienen runas anchas ni solapes a 48×22, 80×24 y 120×40.
 
@@ -787,18 +780,17 @@ No forma parte de la QA normal. El CI ya no compila macOS en cada push; la compi
 - [ ] La bandeja sobrevive al cierre de la TUI; clic izquierdo abre la TUI o enfoca la abierta; clic derecho abre el menú.
 - [ ] Una sola TUI: el tray y una segunda ejecución del exe enfocan la ventana existente sin duplicarla.
 - [ ] Los presets (5/10/15 + personalizados) se inician desde TUI y bandeja; persisten.
-- [ ] Sonido de fin de 0,55–3,4 s elegible entre ocho, con volumen 0–100 y silencio; preview desde TUI y bandeja.
+- [ ] Sonido de fin de 0,55–3,4 s elegible entre ocho, con volumen 0–100 y silencio; preview desde la TUI.
 - [ ] La config v1 migra a v12 (digital/80, aurora, readable_text, mini_timer y quick_countdown) y las versiones anteriores conservan sonido/volumen/presets y traducen el tema (`midnight`→Catppuccin, `ember`→Ristretto, `mono`→Vantablack), sin perder el ajuste de mini timer al venir de v6.
 - [ ] `tuicktack 5m` inicia el countdown: por defecto abre la TUI en la misma pestaña o enfoca la existente; con **Settings → Quick countdown** en `Run in background` imprime la confirmación y vuelve al prompt sin abrir ni enfocar la TUI. Un timer corriendo o pausado no se reemplaza, un argumento inválido o extra falla sin abrir la TUI ni arrancar el daemon, y `quick_countdown` persiste en `config.json`.
-- [ ] El mini timer viene activado, se puede apagar desde la bandeja, con `M` en la TUI o con Hide, y persiste; el Help muestra `[M] mini timer`; aparece en running/paused y durante 10 s en finished, se abre y cierra con un fundido + subida de 160 ms que respeta el ajuste de animaciones de Windows, muestra una mano y un borde accent con transición al pasar el ratón, se oculta en idle, pasado ese tiempo y con la TUI enfocada, y respeta auto-hide/fullscreen.
+- [ ] El mini timer viene activado, se puede apagar desde Settings, con `M` en la TUI o con Hide, y persiste; el Help muestra `[M] mini timer`; aparece en running/paused y durante 10 s en finished, se abre y cierra con un fundido + subida de 160 ms que respeta el ajuste de animaciones de Windows, muestra una mano y un borde accent con transición al pasar el ratón, se oculta en idle, pasado ese tiempo y con la TUI enfocada, y respeta auto-hide/fullscreen.
 - [ ] El mini timer muestra el tiempo, la barra y `DONE!` al terminar, con 140×41 px de base (155 px para horas de dos dígitos), los 13 temas y bloques enteros a 100/125/150 %.
 - [ ] El mini timer abre/enfoca la TUI con clic izquierdo y su menú contextual ofrece Open, Pause/Resume, Stop y Hide.
 - [ ] Confeti a 0 en la TUI, una vez por final, ~6 s, sin artefactos al redimensionar.
 - [ ] La UI es usable a 48×22 (modo tight), a 80×24, y se ve bien a 120×40.
 - [ ] La TUI se adapta al redimensionar y, al reabrirla, respeta la geometría que el terminal elige.
 - [ ] Un solo `.exe` portable; el daemon no abre consola con `--hidden`; autostart opcional funciona. El setup per-user instala, actualiza y desinstala sin admin.
-- [ ] El aviso de release aparece en TUI y bandeja; el diálogo ofrece instalar con el setup o descargar el portable, verifica SHA-256, avisa si se pierde un countdown y conserva la config; la comprobación manual funciona desde la bandeja y con `u`.
-- [ ] La comprobación desde la bandeja muestra un toast nativo con el resultado; el de una release nueva abre la página al pulsar.
+- [ ] El aviso de release aparece en la TUI; el diálogo ofrece instalar con el setup o descargar el portable, verifica SHA-256, avisa si se pierde un countdown y conserva la config; la comprobación manual funciona con `u`.
 - [ ] Las estadísticas registran cada sesión (completed/stopped/replaced) con sus tiempos, sobreviven al reinicio del daemon y se leen en 48×22, 80×24 y 120×40.
 - [ ] Tests, vet y gofmt limpios.
 
@@ -849,7 +841,7 @@ M6 no forma parte del plan activo.
 | El setup falla o Windows bloquea el reemplazo | El helper registra en `update.log`, reabre la copia anterior y avisa con un toast; el portable no se toca |
 | El usuario actualiza con un countdown activo | Aviso explícito y `force` en el protocolo; el timer se pierde solo tras confirmar |
 | OneDrive sincroniza `Documentos` | La carpeta de instalación es configurable en el asistente; la config sigue en AppData |
-| Notificaciones de Windows desactivadas o Focus Assist | El toast no se ve; el estado de la bandeja sigue mostrando el resultado |
+| Notificaciones de Windows desactivadas o Focus Assist | El toast de fin no se ve; el estado del temporizador sigue visible en la bandeja |
 | AUMID sin acceso directo | Verificado en Windows 10/11; si Windows lo rechazara, el estado de la bandeja sigue y el error queda en el log |
 | Muchas animaciones consumen CPU | 10 Hz normal, 30 fps solo celebración; presupuesto < 8 ms/frame |
 | Gatekeeper bloquea el `.app` descargado | Firma ad-hoc y README con clic derecho > Open o `xattr -dr com.apple.quarantine`; sin notarización asumida |
@@ -859,7 +851,7 @@ M6 no forma parte del plan activo.
 | El update no puede reemplazar el `.app` solo | Descarga + verificación + Finder; el usuario cierra la app y sustituye |
 | Intel desaparece en 2027 | Binario universal ahora; decidir después |
 | La barra de tareas cambia de tamaño, DPI o se reinicia Explorer | Se vuelve a localizar `Shell_TrayWnd` y se recalcula la cápsula cada 500 ms; si no hay barra horizontal, se oculta |
-| El overlay tapa el botón de Widgets/tiempo | Posición fija documentada; el usuario puede ocultar el mini timer desde la bandeja o el menú contextual |
+| El overlay tapa el botón de Widgets/tiempo | Posición fija documentada; el usuario puede ocultar el mini timer desde Settings o el menú del widget |
 | El overlay mantiene viva la barra auto-oculta | Con auto-hide solo se muestra con el cursor sobre la barra; al salir se oculta |
 | fullscreen, presentación o flyouts del shell | `SHQueryUserNotificationState`, foco del shell y la ventana de la TUI se comprueban antes de mostrar |
 | La ventana topmost roba el foco | `WS_EX_NOACTIVATE` + `SW_*NOACTIVATE`; solo el menú contextual usa `SetForegroundWindow` para cerrarse bien |

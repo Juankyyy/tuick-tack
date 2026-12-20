@@ -62,6 +62,26 @@ func TestStatusText(t *testing.T) {
 	}
 }
 
+func TestCompactMenuControls(t *testing.T) {
+	tests := []struct {
+		status     engine.Status
+		hasPresets bool
+		want       menuControls
+	}{
+		{engine.Idle, true, menuControls{start: true}},
+		{engine.Idle, false, menuControls{}},
+		{engine.Running, true, menuControls{pause: true, stop: true}},
+		{engine.Paused, true, menuControls{resume: true, stop: true}},
+		{engine.Finished, true, menuControls{start: true, dismiss: true}},
+		{engine.Finished, false, menuControls{dismiss: true}},
+	}
+	for _, tt := range tests {
+		if got := compactMenuControls(tt.status, tt.hasPresets); got != tt.want {
+			t.Errorf("compactMenuControls(%q, %t) = %+v, want %+v", tt.status, tt.hasPresets, got, tt.want)
+		}
+	}
+}
+
 func TestUpdateMenuLabel(t *testing.T) {
 	if got, want := updateMenuLabel("v0.2.0"), "Update available: v0.2.0"; got != want {
 		t.Fatalf("updateMenuLabel = %q, want %q", got, want)

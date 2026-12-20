@@ -93,7 +93,7 @@ validation and QA, and would be announced separately from the Windows releases.
 | **Free-form durations** | `25`, `12:30`, `90s`, `1h30m`, `1:02:03` — from one second to 24 hours. |
 | **Full control** | Pause, resume, add or subtract a minute, and repeat. |
 | **Always running** | The daemon owns the timer, so closing the TUI never stops a countdown. |
-| **Tray** | Start a preset, pause, stop, change the sound or volume, and open the TUI from the Windows system tray. |
+| **Tray** | Start a preset, pause, resume, stop, dismiss a finished countdown, or open the TUI from the Windows system tray. |
 | **Mini timer** | Keep the countdown on a Windows taskbar, with automatic monitor switching and a separate theme if you want one. Configure it in **Settings → Mini timer**. |
 | **Statistics** | `s` opens a full-screen view with a range summary and recent daily focus, a heatmap of up to a year (53 weeks) with a per-day detail line, time by start hour and weekday, per-preset totals and the latest sessions. |
 | **At zero** | The selected sound at the chosen volume, an alert tray icon, and full-screen pixel-art confetti. On Windows the timer returns to idle within 30 seconds. |
@@ -145,7 +145,6 @@ Windows mini timer. On the main screen you can also use `t` (theme picker, idle 
 (mute), or `M` (toggle mini timer). The same shortcuts are listed in `?` Help.
 
 - **General → Start with Windows** starts the daemon at sign-in without opening a terminal.
-  The switch is shared with the system tray.
 - **Alerts → Completion notifications** shows a silent Windows toast when the countdown
   finishes and the TUI is closed or out of focus. It defaults to Off and works with Sound muted.
 - **Appearance → Advanced → Readable bands** can be changed with any background and
@@ -187,28 +186,29 @@ On Windows, left click opens the TUI, or brings the open one to the front. Right
 
 When Windows Terminal is your default terminal, **Open Tuick-Tack** starts the TUI in a new Windows Terminal window with your default profile, so the `none` background keeps your acrylic, opacity or background image. The app only reads that profile; it never writes `settings.json` or changes your terminal colors. If Windows Terminal is not the default, it uses a normal console window. Opening `tuick-tack.exe` or the Start Menu shortcut directly does the same: the first console window is replaced by one with your default profile (a brief window may appear first).
 
-```text
-Tuick-Tack · 04:32 remaining
-Check for updates
-─────────────────────────────
-Open Tuick-Tack
-Start            ▸ 5 min · 10 min · 15 min · Custom…
-Pause / Resume
-Stop
-Sound            ✓
-Sound settings   ▸ Chime · Marimba · Digital · Deep · Pulse · Coin · Wave · Blip · Preview
-Volume 80%       ▸ -5% · +5% · 0% · 25% · 50% · 75% · 100%
-Start with Windows
-Mini timer       ✓
-─────────────────────────────
-Quit
-```
+The right-click menu and preset submenu use Catppuccin Mocha with rounded corners and a
+subtle border. Windows uses its standard menu in High Contrast or when a screen reader is
+detected; hold `Shift` while right-clicking to open the standard menu at any time. During a running or paused
+countdown, the menu header shows the session name, if set, and the remaining time. The tray
+icon tooltip also shows the countdown status. The controls depend on the countdown state:
+
+| Countdown | Controls |
+|---|---|
+| Ready | **Start** |
+| Running | **Pause**, **Stop** |
+| Paused | **Resume**, **Stop** |
+| Finished | **Start**, **Dismiss** |
+
+**Start** lists saved presets and is hidden when there are none. **Open Tuick-Tack** and
+**Quit** are always available. Use **Settings** in the TUI for sound, volume, startup and
+Mini timer, and press `u` to check for updates.
 
 The tray owns the timer. Closing the TUI leaves the countdown and the selected sound alive,
 and **Quit** stops everything and closes any open TUI. A daemon restart loses the active
 countdown; persistence is future work. On Windows, 30 seconds after a countdown reaches zero,
 the daemon returns to idle even if the TUI is closed. The tray shows the play icon and
-reopening the TUI shows the start screen. The TUI can still dismiss the finished screen sooner.
+reopening the TUI shows the start screen. **Dismiss** in the tray or TUI clears the finished
+state sooner.
 
 ## Mini timer
 
@@ -217,7 +217,7 @@ remaining time (or `DONE!` when the countdown ends) in the same pixel font as th
 progress bar, using the active theme.
 Open **Settings → Mini timer** (or press `w`). These preferences are saved by the daemon:
 
-- **Enabled** starts on. `Shift+M`, the tray checkbox and **Hide mini timer** in the widget's
+- **Enabled** starts on. `Shift+M` and **Hide mini timer** in the widget's
   context menu control the same switch.
 - **Display** defaults to **Automatic**. The widget prefers the primary monitor and moves to
   an available secondary taskbar if the primary slot is blocked. It returns when that slot
@@ -351,8 +351,8 @@ The daemon checks the latest GitHub release once at startup and every 24 hours. 
 version exists, the TUI shows a moving accent-gradient `[Update available →]` after the wordmark
 and its version. Clicking it, or pressing `u` once the release is known, opens the update
 dialog: it shows `vCurrent → vLatest` and the action for this copy. You can install the setup
-or download the portable `.exe`. The tray gets `Update available: vX.Y.Z`, which opens the
-release page.
+or download the portable `.exe`. The frozen macOS menu bar also gets
+`Update available: vX.Y.Z`, which opens the release page.
 
 On Windows, the dialog shows the copy you are using first, selected and marked `Installed`
 (setup) or `In use` (portable). Use `Tab` to switch to the other type; if you choose it, the
@@ -518,18 +518,18 @@ macOS build is explicitly requested.
 | Symptom | What to check |
 |---|---|
 | TUI cannot connect | The TUI starts the daemon itself; check `%LOCALAPPDATA%\tuick-tack\logs\tuick-tack.log`. |
-| No sound | Check the system volume and output device, that **Sound** is checked in the tray, and that the selected sound is not at 0%. The countdown still finishes visually. |
+| No sound | Check the system volume and output device, and confirm that **Settings → Sound** is enabled with volume above 0%. The countdown still finishes visually. |
 | Tray icon missing | Windows hides new tray icons; open the overflow chevron. |
 | Very small window | Below 48×22 the TUI switches to a plain-text compact view (clock, label, state and essential keys); the styled layout returns above that size. |
 | Presets disappeared | A corrupt config is backed up and defaults are restored. Look for `config.bad-*.json` in `%APPDATA%\tuick-tack`. |
 | No update notice | Release builds check once at startup and every 24 h; `dev` builds do not. Run `tuick-tack --check-updates` and check the daemon log. |
-| No Windows notification | Check **Settings > System > Notifications** for Tuick-Tack and turn off Focus Assist. The tray entry still shows the result. |
+| No Windows notification | Check **Settings > System > Notifications** for Tuick-Tack and turn off Focus Assist. |
 | Update download fails | Check the daemon log in `%LOCALAPPDATA%\tuick-tack\logs\tuick-tack.log`. The old version stays installed; open the release page and retry. |
 | Update setup fails | The helper logs to `%LOCALAPPDATA%\tuick-tack\logs\update.log` (the Inno log is `setup.log` next to it). The previous copy is reopened when possible. |
 | Update lost a countdown | The TUI warns before restarting when a timer is running or paused; the timer lives in memory and is not restored. |
 | SmartScreen warning | Expected for an unsigned executable and installer. |
 | Mini timer missing | Check **Enabled** and **Display** under **Settings → Mini timer**, that a countdown is running/paused/finished and that the TUI does not have focus. When using **Automatic**, enable taskbars on other displays in Windows Settings so the widget has a fallback. Vertical taskbars are not supported. |
-| Mini timer covers the Widgets button | It occupies a fixed slot on the left. Turn it off in the tray or with **Hide mini timer**; there is no drag or offset setting yet. |
+| Mini timer covers the Widgets button | It occupies a fixed slot on the left. Turn it off in **Settings → Mini timer** or with **Hide mini timer**; there is no drag or offset setting yet. |
 | Mini timer stays hidden with auto-hide on | Expected unless the cursor is over the taskbar; the widget follows the bar so it never keeps it open. |
 | Timer lost after a crash | The timer lives in memory; restart the daemon and start again. Persistence is out of scope for this release. |
 | **macOS (frozen port)** | The rows below describe the frozen port, not the Windows release. |

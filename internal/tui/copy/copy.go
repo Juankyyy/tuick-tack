@@ -391,6 +391,10 @@ const (
 	TrayRunning              = Key("tray.running")
 	TrayPaused               = Key("tray.paused")
 	TrayFinished             = Key("tray.finished")
+	TrayDismiss              = Key("tray.dismiss")
+	TrayRemainingStatus      = Key("tray.remaining.status")
+	TrayPausedStatus         = Key("tray.paused.status")
+	TrayNamedStatus          = Key("tray.named.status")
 	TrayRunningTooltip       = Key("tray.running.tooltip")
 	TrayPausedTooltip        = Key("tray.paused.tooltip")
 	TrayOpen                 = Key("tray.open")
@@ -422,8 +426,6 @@ const (
 	TrayVolumeUpTooltip      = Key("tray.volume.up.tooltip")
 	TrayStartup              = Key("tray.startup")
 	TrayStartupTooltip       = Key("tray.startup.tooltip")
-	TrayMiniTimer            = Key("tray.minitimer")
-	TrayMiniTimerTooltip     = Key("tray.minitimer.tooltip")
 	MiniTimerHide            = Key("minitimer.hide")
 	MiniTimerTitle           = Key("minitimer.title")
 	MiniTimerEnabled         = Key("minitimer.enabled")
@@ -866,6 +868,10 @@ var texts = map[Key]string{
 	TrayRunning:              "Tuick-Tack · %s remaining",
 	TrayPaused:               "Tuick-Tack · %s paused",
 	TrayFinished:             "Tuick-Tack · time's up!",
+	TrayDismiss:              "Dismiss",
+	TrayRemainingStatus:      "%s remaining",
+	TrayPausedStatus:         "%s paused",
+	TrayNamedStatus:          "%s · %s",
 	TrayRunningTooltip:       "Tuick-Tack · %s remaining (%s)",
 	TrayPausedTooltip:        "Tuick-Tack · %s paused (%s)",
 	TrayOpen:                 "Open Tuick-Tack",
@@ -897,8 +903,6 @@ var texts = map[Key]string{
 	TrayVolumeUpTooltip:      "Raise the volume by 5%",
 	TrayStartup:              "Start with Windows",
 	TrayStartupTooltip:       "Launch the daemon at sign-in",
-	TrayMiniTimer:            "Mini timer",
-	TrayMiniTimerTooltip:     "Show the remaining time on the taskbar",
 	MiniTimerHide:            "Hide mini timer",
 	MiniTimerTitle:           "Mini timer",
 	MiniTimerEnabled:         "Enabled",

@@ -36,8 +36,6 @@ type Tray struct {
 	volumeUp      *systray.MenuItem
 	volumeItems   map[int]*systray.MenuItem
 	startup       *systray.MenuItem
-	miniTimer     *systray.MenuItem
-	quit          *systray.MenuItem
 	children      []*systray.MenuItem
 
 	iconStatus  engine.Status
@@ -45,7 +43,6 @@ type Tray struct {
 	lastPresets []config.Preset
 	soundOn     bool
 	startupOn   bool
-	miniTimerOn bool
 	haveChecks  bool
 
 	soundNameOn     string
@@ -84,8 +81,21 @@ func (t *Tray) onReady() {
 	initTray(t.actions)
 	systray.SetIcon(iconFor(engine.Idle))
 
-	t.status = systray.AddMenuItem(copy.T(copy.TrayReady), copy.T(copy.TrayCurrentTooltip))
-	t.status.Disable()
+	if !compactTrayMenu {
+		t.status = systray.AddMenuItem(copy.T(copy.TrayReady), copy.T(copy.TrayCurrentTooltip))
+		t.status.Disable()
+		t.buildLegacyMenu()
+		systray.AddSeparator()
+		quit := systray.AddMenuItem(copy.T(copy.TrayQuit), copy.T(copy.TrayQuitTooltip))
+		go clicks(quit, t.actions.Quit)
+	}
+	t.ready = true
+	t.mu.Unlock()
+
+	t.Refresh()
+}
+
+func (t *Tray) buildLegacyMenu() {
 	t.update = systray.AddMenuItem(copy.T(copy.UpdateAvailable), copy.T(copy.TrayUpdateTooltip))
 	t.update.Hide()
 	t.checkUpdates = systray.AddMenuItem(copy.T(copy.TrayUpdateCheck), copy.T(copy.TrayUpdateCheckTooltip))
@@ -124,14 +134,6 @@ func (t *Tray) onReady() {
 	}
 
 	t.startup = systray.AddMenuItemCheckbox(copy.T(copy.TrayStartup), copy.T(copy.TrayStartupTooltip), false)
-	if miniTimerSupported {
-		t.miniTimer = systray.AddMenuItemCheckbox(copy.T(copy.TrayMiniTimer), copy.T(copy.TrayMiniTimerTooltip), true)
-	}
-	systray.AddSeparator()
-	t.quit = systray.AddMenuItem(copy.T(copy.TrayQuit), copy.T(copy.TrayQuitTooltip))
-	t.ready = true
-	t.mu.Unlock()
-
 	go clicks(open, t.actions.OpenTUI)
 	go clicks(t.update, t.actions.OpenUpdate)
 	go clicks(t.checkUpdates, t.actions.CheckUpdates)
@@ -142,12 +144,6 @@ func (t *Tray) onReady() {
 	go clicks(t.volumeDown, func() { t.adjustVolume(-5) })
 	go clicks(t.volumeUp, func() { t.adjustVolume(5) })
 	go clicks(t.startup, t.actions.ToggleAutostart)
-	if t.miniTimer != nil {
-		go clicks(t.miniTimer, t.actions.ToggleMiniTimer)
-	}
-	go clicks(t.quit, t.actions.Quit)
-
-	t.Refresh()
 }
 
 func (t *Tray) adjustVolume(delta int) {
@@ -174,10 +170,20 @@ func (t *Tray) Refresh() {
 	if t == nil || t.actions == nil {
 		return
 	}
+	if compactTrayMenu {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if t.ready {
+			st := t.actions.Snapshot()
+			_, tooltip := statusText(st)
+			systray.SetTooltip(tooltip)
+			t.updateIconLocked(st)
+		}
+		return
+	}
 	cfg := t.actions.Config()
 	sound := t.actions.SoundEnabled()
 	startup := t.actions.AutostartEnabled()
-	miniTimer := t.actions.MiniTimerEnabled()
 	latest, _, hasUpdate := t.actions.UpdateAvailable()
 	checkState, checkCurrent := t.actions.UpdateCheck()
 
@@ -189,7 +195,7 @@ func (t *Tray) Refresh() {
 	t.updateLocked(t.actions.Snapshot(), cfg)
 	t.updateReleaseLocked(latest, hasUpdate)
 	t.updateCheckLocked(checkState, checkCurrent)
-	t.updateChecksLocked(sound, startup, miniTimer, cfg.SoundName, cfg.Volume)
+	t.updateChecksLocked(sound, startup, cfg.SoundName, cfg.Volume)
 }
 
 func (t *Tray) updateLocked(st engine.State, cfg config.Config) {
@@ -197,15 +203,7 @@ func (t *Tray) updateLocked(st engine.State, cfg config.Config) {
 	t.status.SetTitle(statusTitle)
 	systray.SetTooltip(tooltip)
 	setMenuBarTitle(menuBarTitle(st))
-
-	icon := st.Status
-	if runtime.GOOS == "darwin" {
-		icon = t.finished.iconStatus(st, time.Now())
-	}
-	if icon != t.iconStatus {
-		t.iconStatus = icon
-		systray.SetIcon(iconFor(icon))
-	}
+	t.updateIconLocked(st)
 
 	switch st.Status {
 	case engine.Running, engine.Paused:
@@ -227,6 +225,17 @@ func (t *Tray) updateLocked(st engine.State, cfg config.Config) {
 	if !samePresets(t.lastPresets, cfg.Presets) {
 		t.rebuildStartLocked(cfg.Presets)
 		t.lastPresets = append([]config.Preset(nil), cfg.Presets...)
+	}
+}
+
+func (t *Tray) updateIconLocked(st engine.State) {
+	icon := st.Status
+	if runtime.GOOS == "darwin" {
+		icon = t.finished.iconStatus(st, time.Now())
+	}
+	if icon != t.iconStatus {
+		t.iconStatus = icon
+		systray.SetIcon(iconFor(icon))
 	}
 }
 
@@ -270,7 +279,7 @@ func (t *Tray) updateCheckLocked(state, current string) {
 	t.haveCheck = true
 }
 
-func (t *Tray) updateChecksLocked(sound, startup, miniTimer bool, soundName string, volume int) {
+func (t *Tray) updateChecksLocked(sound, startup bool, soundName string, volume int) {
 	if !t.haveChecks || t.soundOn != sound {
 		if sound {
 			t.sound.Check()
@@ -286,14 +295,6 @@ func (t *Tray) updateChecksLocked(sound, startup, miniTimer bool, soundName stri
 			t.startup.Uncheck()
 		}
 		t.startupOn = startup
-	}
-	if t.miniTimer != nil && (!t.haveChecks || t.miniTimerOn != miniTimer) {
-		if miniTimer {
-			t.miniTimer.Check()
-		} else {
-			t.miniTimer.Uncheck()
-		}
-		t.miniTimerOn = miniTimer
 	}
 	t.haveChecks = true
 

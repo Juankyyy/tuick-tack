@@ -22,7 +22,6 @@ type Actions interface {
 	Config() config.Config
 	SoundEnabled() bool
 	AutostartEnabled() bool
-	MiniTimerEnabled() bool
 	UpdateAvailable() (latest, url string, ok bool)
 	// UpdateCheck returns idle, checking, up_to_date or failed plus the current
 	// version for the menu label.
@@ -32,15 +31,32 @@ type Actions interface {
 	StartCustom()
 	TogglePause()
 	Stop()
+	Dismiss()
 	ToggleSound()
 	SetSoundName(string)
 	SetVolume(int)
 	PreviewSound()
 	ToggleAutostart()
-	ToggleMiniTimer()
 	OpenUpdate()
 	CheckUpdates()
 	Quit()
+}
+
+type menuControls struct {
+	start, pause, resume, stop, dismiss bool
+}
+
+func compactMenuControls(status engine.Status, hasPresets bool) menuControls {
+	switch status {
+	case engine.Running:
+		return menuControls{pause: true, stop: true}
+	case engine.Paused:
+		return menuControls{resume: true, stop: true}
+	case engine.Finished:
+		return menuControls{start: hasPresets, dismiss: true}
+	default:
+		return menuControls{start: hasPresets}
+	}
 }
 
 var volumeLevels = []int{0, 25, 50, 75, 100}

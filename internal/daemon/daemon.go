@@ -624,13 +624,7 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 	case protocol.TypeStop:
 		d.stopTimer()
 	case protocol.TypeDismiss:
-		d.applyMu.Lock()
-		defer d.applyMu.Unlock()
-		if d.engine.Dismiss() {
-			d.sound.Stop()
-			d.clearRun()
-			d.publish(d.Snapshot(), engine.Finished)
-		}
+		d.Dismiss()
 	case protocol.TypeRestart:
 		d.applyMu.Lock()
 		defer d.applyMu.Unlock()
@@ -1088,7 +1082,20 @@ func (d *Daemon) StartPreset(p config.Preset) {
 		d.logger.Printf("tray: invalid preset %+v", p)
 		return
 	}
-	d.startTimer(p.Seconds, p.Label, p.ID)
+	d.applyMu.Lock()
+	defer d.applyMu.Unlock()
+	if d.updating {
+		return
+	}
+	// The Windows menu offers presets only when there is no active countdown.
+	// Check again under the daemon lock in case it changed while the menu was open.
+	if supportsWindowsSettings {
+		switch d.Snapshot().Status {
+		case engine.Running, engine.Paused:
+			return
+		}
+	}
+	d.startTimerLocked(p.Seconds, p.Label, p.ID)
 }
 
 // StartCustom implements tray.Actions. The TUI opens ready to type.
@@ -1124,6 +1131,17 @@ func (d *Daemon) TogglePause() {
 // Stop implements tray.Actions.
 func (d *Daemon) Stop() {
 	d.stopTimer()
+}
+
+// Dismiss clears a finished countdown without affecting an active one.
+func (d *Daemon) Dismiss() {
+	d.applyMu.Lock()
+	defer d.applyMu.Unlock()
+	if d.engine.Dismiss() {
+		d.sound.Stop()
+		d.clearRun()
+		d.publish(d.Snapshot(), engine.Finished)
+	}
 }
 
 // ToggleSound implements tray.Actions.
