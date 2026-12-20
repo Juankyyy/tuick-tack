@@ -782,7 +782,7 @@ var texts = map[Key]string{
 	HelpReadableNote:      "takes effect with None background",
 	HelpMiniTimer:         "[M] mini timer",
 	HelpMiniTimerSettings: "[w] mini timer settings",
-	HelpSettings:          "[,] Settings",
+	HelpSettings:          "[c] Settings",
 	HelpQuit:              "[q] close the TUI",
 	HelpQuitAll:           "[Shift+Q] close the TUI and daemon",
 	HelpTrayNote:          "the tray keeps running",

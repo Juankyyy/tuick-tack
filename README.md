@@ -102,7 +102,7 @@ validation and QA, and would be announced separately from the Windows releases.
 | **Seven backgrounds** | Aurora (the original), Stars, Fireflies, Rain, Tide, Sunset and None. The daemon remembers your choice from **Settings → Background**. |
 | **Readable `none`** | With None, the text that floats over the terminal gets a tight black backing, so it stays legible on white, acrylic or a background image. Change this in **Settings → Appearance → Advanced → Readable bands**. |
 | **Single instance** | Running the executable again focuses the open TUI; it never duplicates the daemon. |
-| **Quick countdown** | `tuicktack 5m` starts a countdown from any terminal: open the TUI in the current tab or run it in the background. Press `,` for **Settings** to choose; the default is **Open TUI**. |
+| **Quick countdown** | `tuicktack 5m` starts a countdown from any terminal: open the TUI in the current tab or run it in the background. Press `c` for **Settings** to choose; the default is **Open TUI**. |
 | **Installer (Windows)** | Per-user install in `Documents\tuick-tack`, Start Menu shortcut, uninstaller; no admin. |
 | **Portable** | One executable, no installer, no admin, no cgo. |
 | **In-app updates** | Check with `u`; installs with the setup or downloads the portable `.exe`. |
@@ -113,14 +113,14 @@ validation and QA, and would be announced separately from the Windows releases.
 | Context | Keys |
 |---|---|
 | Idle | Digits, `:`, `h`, `m`, `s` type a duration; `Backspace` deletes; `Enter` starts |
-| On the main screen | `,` or click **[,] Settings**; `s` statistics; `u` check/install update; `?` help; `q` close |
+| On the main screen | `c` or click **[c] Settings**; `s` statistics; `u` check/install update; `?` help; `q` close |
 | Idle | `←` `→` select a preset; `p` manage presets |
 | Running / Paused | `Space` pause/resume; `←` `→` move between the buttons; `Enter` press the focused button; `Esc` confirm cancel; `+` / `-` ±1 min |
 | Finished | `r` repeat; `Enter` / `Esc` close the celebration (it also closes itself after 10 s) |
 | Statistics | `←` `→` or `Tab` switch section; `1`–`4` jump; `t` range in the overview (7/30/90 days or all time); `↑` `↓` `PgUp` `PgDn` `Home` `End` or the wheel scroll; hovering a day in the activity heatmap shows its detail; `Esc` or `s` close |
 | Themes panel | `↑` `↓` preview; `PgUp` `PgDn` `Home` `End` or the wheel move; `Enter` apply; `Esc` cancel |
 | Sound panel | `↑` `↓` select the sound; `←` `→` volume ±5%; `Space` preview; `m` mute; `Esc` close and stop the preview |
-| Settings | `↑` `↓` move; `←` `→` change a value; `Enter` or click to change a value or open a panel; `Esc` or **Back** returns from a panel; `Esc` or `,` closes Settings |
+| Settings | `↑` `↓` move; `←` `→` change a value; `Enter` or click to change a value or open a panel; `Esc` or **Back** returns from a panel; `Esc` or `c` closes Settings |
 | Presets panel | `↑` `↓` move; `Tab` actions; `←` `→` choose an action; `Enter` start or run; `a` add; `e` edit; `d` delete; `r` restore defaults; `Esc` close |
 | Form | `Tab` next field; `Enter` save; `Esc` cancel |
 | Update dialog | `Tab` switches setup/portable; `←` `→` actions; `↑` `↓` `PgUp` `PgDn` `Home` `End` or the wheel scroll the release notes; `Enter` run; `g` GitHub; `Esc` later |
@@ -173,7 +173,7 @@ error without starting the daemon or opening the TUI.
 - **Run in background:** starts the countdown, prints a confirmation and returns to the
   prompt. The tray, sound and mini timer keep working with their current settings.
 
-Choose the mode in the TUI with `,` to open **Settings** and toggle **Quick countdown**.
+Choose the mode in the TUI with `c` to open **Settings** and toggle **Quick countdown**.
 The choice is saved in `quick_countdown` (`open_tui` or `background`) and applies only to terminal
 commands that include a duration; `tuicktack` without arguments still opens the TUI.
 
@@ -297,7 +297,7 @@ at what size it opens, and the TUI adapts when you resize it.
 
 `readable_text` defaults to `true` and controls the black reading bands used by `none`; `n`
 toggles it. `quick_countdown` defaults to `open_tui` and is changed only through the daemon's
-**Settings** panel (`,` in the TUI) or its configuration command.
+**Settings** panel (`c` in the TUI) or its configuration command.
 
 `background` is `aurora` (the original), `stars`, `fireflies`, `rain`, `waves`, `grid` (shown
 as **Sunset**) or `none`. Press `b` in the TUI to cycle; the daemon stores the choice and every

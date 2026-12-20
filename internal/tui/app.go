@@ -1427,7 +1427,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		switch text {
-		case "p", "v", "w", "t", "s", "b", "?", ",":
+		case "p", "v", "w", "t", "s", "b", "?", settingsKey:
 			return nil
 		}
 	} else {
@@ -1438,7 +1438,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.Close()
 			return tea.Quit
 		}
-		if text == "," {
+		if text == settingsKey {
 			m.openSettings()
 			return nil
 		}
@@ -1656,7 +1656,7 @@ func (m *Model) handleModalKey(key tea.Key) tea.Cmd {
 	text := key.Text
 	switch m.modal {
 	case modalHelp:
-		if text == "," {
+		if text == settingsKey {
 			m.openSettings()
 			return nil
 		}

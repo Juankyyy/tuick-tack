@@ -122,9 +122,11 @@ func (m *Model) settingsPanelTitle(title copy.Key) string {
 	return copy.T(title)
 }
 
+const settingsKey = "c"
+
 func (m *Model) handleSettingsKey(key tea.Key) tea.Cmd {
 	switch {
-	case key.Code == tea.KeyEscape || key.Text == ",":
+	case key.Code == tea.KeyEscape || key.Text == settingsKey:
 		m.closeModal()
 	case key.Code == tea.KeyUp:
 		m.moveSetting(-1)

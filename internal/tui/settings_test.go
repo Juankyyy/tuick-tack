@@ -19,8 +19,12 @@ func TestSettingsPanelLayout(t *testing.T) {
 	for _, size := range [][2]int{{48, 22}, {80, 24}, {120, 40}} {
 		m, _ := testModel(size[0], size[1])
 		press(m, ',', ",")
+		if m.modal != modalNone {
+			t.Fatalf("%dx%d: comma still opens Settings", size[0], size[1])
+		}
+		press(m, 'c', "c")
 		if m.modal != modalSettings {
-			t.Fatalf("%dx%d: comma did not open Settings", size[0], size[1])
+			t.Fatalf("%dx%d: c did not open Settings", size[0], size[1])
 		}
 		frame := assertFrame(t, m, size[0], size[1])
 		for _, key := range []copy.Key{
@@ -77,7 +81,7 @@ func TestSettingsToggleSendsQuickCountdownMode(t *testing.T) {
 	m, _ := testModel(80, 24)
 	m.client = client
 	m.connected = true
-	press(m, ',', ",")
+	press(m, 'c', "c")
 	cmd := press(m, tea.KeyEnter, "")
 	if cmd == nil {
 		t.Fatal("Enter did not send the setting")
@@ -142,7 +146,7 @@ func TestSettingsUnsupportedByOldDaemon(t *testing.T) {
 	if m.quickCountdownSupported {
 		t.Fatal("old daemon must not advertise quick countdown settings")
 	}
-	press(m, ',', ",")
+	press(m, 'c', "c")
 	frame := assertFrame(t, m, 80, 24)
 	if m.modal != modalSettings || !strings.Contains(frame, copy.T(copy.SettingsUnsupported)) {
 		t.Fatalf("old daemon should only disable its unsupported rows:\n%s", frame)
@@ -175,16 +179,16 @@ func TestSettingsUnsupportedByOldDaemon(t *testing.T) {
 func TestSettingsOfflineAndCompact(t *testing.T) {
 	m, _ := testModel(80, 24)
 	m.connected = false
-	press(m, ',', ",")
+	press(m, 'c', "c")
 	if m.modal != modalSettings || m.settingUnavailable(settingQuickCountdown) != copy.ErrorOffline {
 		t.Fatal("offline Settings should open and disable Quick countdown")
 	}
 	press(m, tea.KeyEscape, "")
 	m.connected = true
 	m.width, m.height = 40, 20
-	press(m, ',', ",")
+	press(m, 'c', "c")
 	if m.modal != modalNone {
-		t.Fatal("compact view should ignore comma")
+		t.Fatal("compact view should ignore c")
 	}
 }
 
@@ -212,6 +216,15 @@ func TestHelpShowsSettingsHint(t *testing.T) {
 	if m.modal != modalSettings {
 		t.Fatal("clicking Settings in narrow Help did not open it")
 	}
+	press(m, 'c', "c")
+	if m.modal != modalNone {
+		t.Fatal("c did not close Settings")
+	}
+	press(m, '?', "?")
+	press(m, 'c', "c")
+	if m.modal != modalSettings {
+		t.Fatal("c did not open Settings from Help")
+	}
 }
 
 func TestSettingsReachableFromEveryStage(t *testing.T) {
@@ -227,13 +240,21 @@ func TestSettingsReachableFromEveryStage(t *testing.T) {
 			if m.modal != modalSettings || m.status() != status {
 				t.Fatalf("%dx%d %s: the Settings link did not open over the stage", size[0], size[1], status)
 			}
+			press(m, 'c', "c")
+			if m.modal != modalNone {
+				t.Fatalf("%dx%d %s: c did not close Settings", size[0], size[1], status)
+			}
+			press(m, 'c', "c")
+			if m.modal != modalSettings || m.status() != status {
+				t.Fatalf("%dx%d %s: c did not open Settings over the stage", size[0], size[1], status)
+			}
 		}
 	}
 }
 
 func TestSettingsNavigationAndPreviews(t *testing.T) {
 	m, _ := testModel(48, 22)
-	press(m, ',', ",")
+	press(m, 'c', "c")
 	press(m, tea.KeyDown, "")
 	if platformMiniTimer {
 		press(m, tea.KeyDown, "")
@@ -300,7 +321,7 @@ func TestSettingsNavigationAndPreviews(t *testing.T) {
 func TestFinishInterruptsSettingsPreview(t *testing.T) {
 	m, _ := testModel(80, 24)
 	applyRunning(m)
-	press(m, ',', ",")
+	press(m, 'c', "c")
 	clickSettingsHit(t, m, hitSettingsRow, int(settingTheme))
 	press(m, tea.KeyDown, "")
 	original := m.cfg.Theme
@@ -312,7 +333,7 @@ func TestFinishInterruptsSettingsPreview(t *testing.T) {
 	if m.modal != modalNone || !m.celebrating || m.pal.Name != original || m.settingsChild {
 		t.Fatal("finish should reveal the celebration and cancel the active preview")
 	}
-	press(m, ',', ",")
+	press(m, 'c', "c")
 	m.applyState(finish)
 	if m.modal != modalSettings {
 		t.Fatal("a duplicate finished snapshot should not close Settings")
@@ -324,7 +345,7 @@ func TestSettingsAdditionalPreferencesLayout(t *testing.T) {
 
 	enabled := true
 	m.startup = &enabled
-	press(m, ',', ",")
+	press(m, 'c', "c")
 	frame := assertFrame(t, m, 48, 22)
 	for _, key := range []copy.Key{copy.SettingsReadable, copy.SettingsReduceMotion} {
 		if strings.Contains(frame, copy.T(key)) {
@@ -416,7 +437,7 @@ func TestSettingsLayoutColumnsAndTitleStyle(t *testing.T) {
 		off := false
 		m.startup = &off
 
-		press(m, ',', ",")
+		press(m, 'c', "c")
 		frame := assertFrame(t, m, size[0], size[1])
 		screen := strings.Split(frame, "\n")
 		base := rect{x: 0, y: 0, w: size[0], h: size[1]}
@@ -570,7 +591,7 @@ func TestSettingsLayoutColumnsAndTitleStyle(t *testing.T) {
 
 func TestAdvancedResizesWithTerminal(t *testing.T) {
 	m, _ := testModel(80, 24)
-	press(m, ',', ",")
+	press(m, 'c', "c")
 	clickSettingsHit(t, m, hitSettingsRow, int(settingAdvanced))
 	for _, size := range [][2]int{{48, 22}, {48, 23}, {80, 24}, {120, 40}} {
 		_, cmd := m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
@@ -613,7 +634,7 @@ func TestAdvancedSettingsSendCommands(t *testing.T) {
 	m.client = client
 	m.connected = true
 
-	press(m, ',', ",")
+	press(m, 'c', "c")
 	clickSettingsHit(t, m, hitSettingsRow, int(settingAdvanced))
 	if m.modal != modalSettingsAdvanced {
 		t.Fatal("clicking Advanced did not open the panel")
