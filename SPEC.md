@@ -237,9 +237,9 @@ Daemon → cliente:
 
 | Mensaje | Contenido |
 |---|---|
-| `hello` | `protocol`, `app_version`, `config`, `update?`, `window?` (`width`, `height`, `position?`; siempre presente en daemons de esta versión) |
+| `hello` | `protocol`, `app_version`, `config`, `update?`, `startup?` (estado de autostart en Windows) |
 | `state` | snapshot del §6 |
-| `config` | `presets`, `theme`, `background`, `readable_text?`, `quick_countdown?`, `sound`, `sound_name`, `volume` |
+| `config` | `presets`, `theme`, `background`, `readable_text?`, `quick_countdown?`, `reduce_motion?`, `completion_notifications?`, `sound`, `sound_name`, `volume`, `mini_timer?` |
 | `start_quick_result` | `quick_countdown` (`open_tui` o `background`); respuesta solo al cliente que envió `start_quick` cuando el countdown arrancó |
 | `startup` | `enabled`; difunde el ajuste de autostart de Windows cuando cambia |
 | `update` | `latest`, `url`, `setup?`, `portable?`, `notes?` |
