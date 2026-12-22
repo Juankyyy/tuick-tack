@@ -21,6 +21,7 @@ var (
 	menuInvalidate        = menuUser32.NewProc("InvalidateRect")
 	menuSetTimer          = menuUser32.NewProc("SetTimer")
 	menuLoadCursor        = menuUser32.NewProc("LoadCursorW")
+	menuSetCursor         = menuUser32.NewProc("SetCursor")
 	menuSetCapture        = menuUser32.NewProc("SetCapture")
 	menuGetCapture        = menuUser32.NewProc("GetCapture")
 	menuReleaseCapture    = menuUser32.NewProc("ReleaseCapture")
@@ -111,8 +112,18 @@ func openRoundedPopup(hwnd uintptr, cursor menuPoint, items []popupItem, status 
 	}
 	popup.active = true
 	menuSetFocus.Call(hwnd)
+	popup.setArrowCursor()
 	menuSetTimer.Call(hwnd, 1, 1000, 0)
 	return popup
+}
+
+func (p *roundedPopup) setArrowCursor() {
+	// Windows does not send WM_SETCURSOR while the mouse is captured.
+	if capture, _, _ := menuGetCapture.Call(); capture == p.root.hwnd {
+		if cursor := popupArrowCursor(); cursor != 0 {
+			menuSetCursor.Call(cursor)
+		}
+	}
 }
 
 func createOwnedMenuPane(owner uintptr, cursor menuPoint) uintptr {
@@ -268,6 +279,9 @@ func (pane *roundedPane) handleMessage(message uint32, wParam, lParam uintptr) (
 				p.close()
 			}
 		} else if message == 0x0200 || message == 0x0202 || message == 0x0205 {
+			if message == 0x0200 {
+				p.setArrowCursor()
+			}
 			pane.pointer(x-pane.bounds.left, y-pane.bounds.top, message != 0x0200)
 		}
 	case 0x0100: // WM_KEYDOWN

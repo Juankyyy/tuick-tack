@@ -64,17 +64,21 @@ type popupItemInfo struct {
 	bitmap                      uintptr
 }
 
+var popupArrowCursor = sync.OnceValue(func() uintptr {
+	cursor, _, _ := menuLoadCursor.Call(0, 32512) // IDC_ARROW
+	return cursor
+})
+
 var registerPopupClass = sync.OnceValue(func() uintptr {
 	module, _, _ := menuGetModuleHandle.Call(0)
 	if module == 0 {
 		return 0
 	}
-	cursor, _, _ := menuLoadCursor.Call(0, 32512) // IDC_ARROW
 	class := popupWindowClass{
 		size:      uint32(unsafe.Sizeof(popupWindowClass{})),
 		proc:      windows.NewCallback(popupWindowProc),
 		instance:  module,
-		cursor:    cursor,
+		cursor:    popupArrowCursor(),
 		className: popupClassName,
 	}
 	if ok, _, _ := menuRegisterClass.Call(uintptr(unsafe.Pointer(&class))); ok == 0 {
