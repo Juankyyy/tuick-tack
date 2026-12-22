@@ -346,7 +346,7 @@ func TestQuitAllDuringReconnectQuitsTheNewDaemon(t *testing.T) {
 func TestViewIdle(t *testing.T) {
 	m, _ := testModel(80, 24)
 	plain := assertFrame(t, m, 80, 24)
-	for _, want := range []string{"tuick·tack", "Ready when you are", "5 min", "12:30", "[p] presets", copy.T(copy.ControlsIdle), copy.T(copy.UpdateHint)} {
+	for _, want := range []string{"tuick·tack", "5 min", "12:30", "[p] presets", copy.T(copy.ControlsIdle)} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("idle view missing %q", want)
 		}
@@ -376,7 +376,7 @@ func TestHeaderShowsVersion(t *testing.T) {
 	m, _ := testModel(80, 24)
 	l := m.layout(80, 24)
 	c := canvas.New(80, 24)
-	m.drawHeader(c, l.x, l.headerY, l.w)
+	m.drawContent(c, l)
 	brandX := l.x + 2
 	versionX := brandX + canvas.Width(copy.T(copy.Brand)) + 1
 	versionCell := c.At(versionX, l.headerY)
@@ -1066,7 +1066,6 @@ func TestKeyHintsSitBelowPresets(t *testing.T) {
 		w, h int
 		gap  int
 	}{
-		{80, 24, 1},
 		{80, 30, 1},
 		{80, 32, 2},
 		{120, 40, 2},
@@ -1119,8 +1118,8 @@ func TestMinimumStageFitsAndDropsMeta(t *testing.T) {
 	if l.subHintY != -1 {
 		t.Fatalf("subHintY = %d, want -1 in the tight layout", l.subHintY)
 	}
-	if l.chipsY != 19 || l.statusY != 20 || l.hintY != 21 {
-		t.Fatalf("tight rows: chips=%d status=%d hint=%d, want 19/20/21",
+	if l.chipsY >= l.statusY || l.statusY >= l.hintY || l.hintY >= 21 {
+		t.Fatalf("tight rows need room below the hints: chips=%d status=%d hint=%d",
 			l.chipsY, l.statusY, l.hintY)
 	}
 	lines := render(m)
@@ -1138,18 +1137,18 @@ func TestMinimumStageFitsAndDropsMeta(t *testing.T) {
 		t.Fatal("the tight layout should drop the meta line")
 	}
 
-	m.width, m.height = 48, 24
-	if l := m.layout(48, 24); l.metaY < 0 {
-		t.Fatal("the normal layout should restore the meta line from 24 rows")
+	m.width, m.height = 48, 27
+	if l := m.layout(48, 27); l.metaY < 0 {
+		t.Fatal("the roomy layout should restore the meta line from 27 rows")
 	}
-	if l := m.layout(48, 24); l.subHintY != l.hintY+2 {
-		t.Fatalf("48x24 sub-hint row = %d, hint = %d", l.subHintY, l.hintY)
+	if l := m.layout(48, 27); l.subHintY != l.hintY+2 {
+		t.Fatalf("48x27 sub-hint row = %d, hint = %d", l.subHintY, l.hintY)
 	}
 	if !strings.Contains(strings.Join(render(m), "\n"), copy.T(copy.ReadyMeta)) {
-		t.Fatal("24 rows should render the meta line")
+		t.Fatal("27 rows should render the meta line")
 	}
 	if !strings.Contains(strings.Join(render(m), "\n"), copy.T(copy.UpdateHint)) {
-		t.Fatal("24 rows should render the secondary update hint")
+		t.Fatal("27 rows should render the secondary update hint")
 	}
 }
 
@@ -1257,6 +1256,12 @@ func TestViewRunningPaused(t *testing.T) {
 				t.Errorf("running view missing %q", want)
 			}
 		}
+		if l := m.layout(size[0], size[1]); l.low {
+			header := strings.Split(plain, "\n")[l.headerY]
+			if !strings.Contains(header, "RUNNING · ends at") {
+				t.Errorf("low header should put the end time alongside the state: %q", header)
+			}
+		}
 		// The hero already shows the remaining time; the meta line must not
 		// repeat it.
 		if strings.Contains(plain, "remaining") {
@@ -1304,14 +1309,13 @@ func TestRunningPausedLayoutDropsMeta(t *testing.T) {
 			if got, want := l.controlsY-l.barY, 2*tc.gap+1; got != want {
 				t.Errorf("%dx%d %s controls are %d rows under the bar, want tight %d", tc.w, tc.h, status, got, want)
 			}
-			if l.subHintY < 0 {
-				t.Errorf("%dx%d %s should keep the sub-hint from 24 rows", tc.w, tc.h, status)
+			if (l.subHintY >= 0) == l.low {
+				t.Errorf("%dx%d %s should keep the sub-hint only in the roomy view", tc.w, tc.h, status)
 			}
 		}
-		// Idle keeps its meta line (and the roomier spacing) at the same size.
 		m.state.Status = string(engine.Idle)
-		if l := m.layout(tc.w, tc.h); l.metaY < 0 {
-			t.Errorf("%dx%d idle metaY = %d, want the meta line kept", tc.w, tc.h, l.metaY)
+		if l := m.layout(tc.w, tc.h); (l.metaY >= 0) == l.low {
+			t.Errorf("%dx%d idle metaY = %d, want the meta line only in the roomy view", tc.w, tc.h, l.metaY)
 		}
 	}
 }
@@ -1332,7 +1336,7 @@ func TestViewFinishedAndCelebrationOnce(t *testing.T) {
 	plain := assertFrame(t, m, 80, 24)
 	// The header keeps the status copy; the hero word is drawn in blocks, so
 	// its literal text never appears in the frame.
-	for _, want := range []string{"TIME'S UP!", "5 min completed", "repeat", "close", copy.T(copy.ControlsFinished), copy.T(copy.FinishedMeta)} {
+	for _, want := range []string{"TIME'S UP!", "5 min completed", "repeat", "close", copy.T(copy.ControlsFinished)} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("finished view missing %q", want)
 		}
@@ -1428,10 +1432,14 @@ func TestCountdownScaleFitsAvailableWidth(t *testing.T) {
 		wantScale int
 	}{
 		{"wide and short", 109, 24, "", "00:00", 2},
-		{"wide enough at minimum height", 66, 22, "", "00:00", 2},
+		{"minimum size", 48, 22, "", "00:00", 1},
+		{"minimum size with two-digit hours", 48, 22, "24h", "24:00:00", 1},
+		{"last low height", 80, 26, "", "00:00", 2},
+		{"first tall height", 80, 27, "", "00:00", 2},
+		{"tall and narrow with two-digit hours", 48, 27, "24h", "24:00:00", 1},
 		{"one column too narrow", 65, 40, "", "00:00", 1},
-		{"hour preview fits", 90, 24, "2h", "2:00:00", 2},
-		{"hour preview needs smaller scale", 80, 24, "2h", "2:00:00", 1},
+		{"hour preview fits", 90, 28, "2h", "2:00:00", 2},
+		{"hour preview needs smaller scale", 80, 28, "2h", "2:00:00", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, _ := testModel(tc.width, tc.height)
@@ -1439,19 +1447,107 @@ func TestCountdownScaleFitsAvailableWidth(t *testing.T) {
 			lines := strings.Split(assertFrame(t, m, tc.width, tc.height), "\n")
 			l := m.layout(tc.width, tc.height)
 			minX, maxX := tc.width, -1
-			for _, line := range lines[l.heroY : l.heroY+bigfont.GlyphH] {
+			wantH := bigfont.GlyphH
+			want := bigfont.Width(tc.text, tc.wantScale)
+			if tc.height <= 26 && bigfont.Width(tc.text, 1) > tc.width-8 {
+				wantH = bigfont.ShortH
+				want = bigfont.WidthShort(tc.text, false)
+			}
+			if tc.height <= 26 {
+				gap := 1
+				if wantH == bigfont.GlyphH {
+					gap++ // the extra shadow row sits before the blank row
+				}
+				if l.barY-l.heroY != wantH+gap || l.inputY != l.barY+2 || l.hintY >= tc.height-1 {
+					t.Fatalf("low layout lost its spacing: %+v", l)
+				}
+				if l.chipsY != l.inputY+1 || l.hintY != l.chipsY+2 || l.statusY != l.chipsY+1 {
+					t.Fatalf("shortcuts should sit one separator row below the presets: %+v", l)
+				}
+				for _, secondary := range []copy.Key{copy.ReadyMeta, copy.HeaderNoTimer, copy.UpdateHint} {
+					if strings.Contains(strings.Join(lines, "\n"), copy.T(secondary)) {
+						t.Fatalf("low layout should omit %q", copy.T(secondary))
+					}
+				}
+				bar := []rune(lines[l.barY])
+				left := (tc.width - want) / 2
+				if bar[left] != '░' || bar[left+want-1] != '░' ||
+					bar[left-1] == '░' || bar[left+want] == '░' {
+					t.Fatalf("progress bar does not match the centered clock: %q", lines[l.barY])
+				}
+			}
+			if l.heroH != wantH {
+				t.Fatalf("clock uses %d rows, want %d", l.heroH, wantH)
+			}
+			for _, line := range lines[l.heroY : l.heroY+l.heroH] {
 				for x, r := range []rune(line) {
-					if r == '█' {
+					if r == '█' || r == '▀' || r == '▄' {
 						minX = min(minX, x)
 						maxX = max(maxX, x)
 					}
 				}
 			}
-			want := bigfont.Width(tc.text, tc.wantScale)
 			if got := maxX - minX + 1; got != want {
 				t.Fatalf("%q spans %d columns at %dx%d, want %d", tc.text, got, tc.width, tc.height, want)
 			}
 		})
+	}
+}
+
+func TestLowLayoutIdleGradientAndStatus(t *testing.T) {
+	for _, size := range [][2]int{{109, 24}, {48, 22}} {
+		w, h := size[0], size[1]
+		m, _ := testModel(w, h)
+		l := m.layout(w, h)
+		c := canvas.New(w, h)
+		heroW := m.drawHero(c, l)
+		// The first and last rows of the first zero both begin with one
+		// blank glyph column and then ink.
+		scale := heroW / bigfont.Width("00:00", 1)
+		x := (w-heroW)/2 + scale
+		top := c.At(x, l.heroY)
+		bottom := c.At(x, l.heroY+l.heroH-1)
+		if top.Ch != '█' || bottom.Ch != '█' ||
+			theme.Luminance(top.FG)-theme.Luminance(bottom.FG) < 0.2 ||
+			theme.Contrast(bottom.FG, m.pal.BG) < stageDimContrast {
+			t.Fatalf("%dx%d: idle digits should have a visible, legible gradient, got %+v to %+v", w, h, top, bottom)
+		}
+
+		if line := render(m)[l.statusY]; strings.Contains(line, copy.T(copy.UpdateChecking)) {
+			t.Fatalf("%dx%d: unexpected update notice: %q", w, h, line)
+		}
+		m.checkingUpdate = true
+		lines := render(m)
+		if !strings.Contains(lines[l.statusY], copy.T(copy.UpdateChecking)) ||
+			!strings.Contains(lines[l.hintY], copy.T(copy.HelpSettings)) {
+			t.Fatalf("%dx%d: status and shortcuts should fit on adjacent rows", w, h)
+		}
+	}
+}
+
+func TestLowLayoutIdleGradientOnLightTerminal(t *testing.T) {
+	m := lightStageModel(t)
+	m.cfg.ReadableText = false
+	for _, grey := range []uint8{0x77, 0xff} {
+		m.termBG = color.RGBA{R: grey, G: grey, B: grey, A: 0xff}
+		for _, size := range [][2]int{{109, 24}, {48, 22}} {
+			w, h := size[0], size[1]
+			l := m.layout(w, h)
+			c := canvas.New(w, h)
+			heroW := m.drawHero(c, l)
+			scale := heroW / bigfont.Width("00:00", 1)
+			x := (w-heroW)/2 + scale
+			top := c.At(x, l.heroY).FG
+			bottom := c.At(x, l.heroY+l.heroH-1).FG
+			shadow := theme.Scale(m.termBG, 0.94)
+			if theme.Luminance(top) <= theme.Luminance(bottom) ||
+				theme.Contrast(top, bottom) < 1.3 ||
+				theme.Contrast(top, shadow) < stageDimContrast ||
+				theme.Contrast(bottom, shadow) < stageDimContrast {
+				t.Fatalf("%dx%d over #%02x%02x%02x: gradient from %+v to %+v must be visible and legible",
+					w, h, grey, grey, grey, top, bottom)
+			}
+		}
 	}
 }
 
@@ -2236,9 +2332,8 @@ func TestViewNoneIsTransparent(t *testing.T) {
 
 	// The hero keeps its original shadow even with none: it is a deliberate
 	// readability element, not an ambient background.
-	hero := canvas.New(80, 24)
-	l := m.layout(80, 24)
-	m.drawHero(hero, l.heroY, l.x, l.w)
+	hero := canvas.New(80, 27)
+	m.drawHero(hero, m.layout(80, 27))
 	shadow := theme.Scale(m.pal.BG, 0.5)
 	shadowCells := 0
 	for y := 0; y < hero.H; y++ {
@@ -2474,8 +2569,8 @@ func TestLightStageFrame(t *testing.T) {
 	m := lightStageModel(t)
 	// This test covers the adaptive ink used when the bands are off.
 	m.cfg.ReadableText = false
-	l := m.layout(80, 24)
-	c := canvas.New(80, 24)
+	l := m.layout(80, 27)
+	c := canvas.New(80, 27)
 	m.drawContent(c, l)
 	white := m.termBG
 
@@ -2503,11 +2598,11 @@ func TestLightStageFrame(t *testing.T) {
 
 	// The countdown gradient is dark ink too, and its block shadow must stay
 	// light so a dark glyph never sits on a dark shadow cell.
-	hero := canvas.New(80, 24)
-	m.drawHero(hero, l.heroY, l.x, l.w)
+	hero := canvas.New(80, 27)
+	m.drawHero(hero, l)
 	darkShadow := theme.Scale(m.pal.BG, 0.5)
 	shadowCells := 0
-	for y := l.heroY; y < l.heroY+bigfont.GlyphH; y++ {
+	for y := l.heroY; y < l.heroY+l.heroH; y++ {
 		for x := 0; x < hero.W; x++ {
 			cell := hero.At(x, y)
 			if cell.HasBG {
@@ -2536,7 +2631,7 @@ func TestLightStageFrame(t *testing.T) {
 	// The transient status line adapts as well.
 	m.toast = "hello"
 	m.toastUntil = m.now().Add(time.Minute)
-	c = canvas.New(80, 24)
+	c = canvas.New(80, 27)
 	m.drawContent(c, l)
 	if low := rowMinContrast(t, c, l.statusY, white); low < stageAccentContrast {
 		t.Errorf("status contrast = %.2f, want at least %.1f", low, stageAccentContrast)
@@ -2576,10 +2671,11 @@ func assertBandRow(t *testing.T, c *canvas.Canvas, y int) {
 
 func TestReadableBandsOnlyWithNone(t *testing.T) {
 	m := lightStageModel(t)
-	l := m.layout(80, 24)
-	c := canvas.New(80, 24)
+	m.input = "24h"
+	l := m.layout(48, 24)
+	c := canvas.New(48, 24)
 	m.drawContent(c, l)
-	for _, y := range []int{l.headerY, l.labelY, l.inputY, l.metaY, l.hintY, l.subHintY} {
+	for _, y := range []int{l.headerY, l.inputY, l.hintY} {
 		if !rowHasBand(c, y) {
 			t.Fatalf("none should paint a black band on row %d", y)
 		}
@@ -2599,18 +2695,18 @@ func TestReadableBandsOnlyWithNone(t *testing.T) {
 		}
 	}
 
-	// The hero keeps its own shadow and never gets a readable band.
-	for y := l.heroY; y < l.heroY+bigfont.GlyphH; y++ {
+	// The short hero leaves the terminal background visible.
+	for y := l.heroY; y < l.heroY+l.heroH; y++ {
 		for x := 0; x < c.W; x++ {
-			if cell := c.At(x, y); cell.HasBG && cell.BG == readableBandBG {
-				t.Fatalf("hero row %d got a readable band at %d", y, x)
+			if cell := c.At(x, y); cell.HasBG {
+				t.Fatalf("short hero row %d painted a background at %d", y, x)
 			}
 		}
 	}
 
 	// Disabling the bands returns to the transparent adaptive path.
 	m.cfg.ReadableText = false
-	c = canvas.New(80, 24)
+	c = canvas.New(48, 24)
 	m.drawContent(c, l)
 	for y := 0; y < c.H; y++ {
 		if rowHasBand(c, y) {

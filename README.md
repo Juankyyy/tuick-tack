@@ -314,9 +314,9 @@ daemon and survives restarts.
 
 `none` leaves the terminal background untouched: the app paints no empty cells and never sets
 the terminal background or foreground color, so a custom background, image or acrylic shows
-through. UI panels, buttons, the progress bar, modals and the countdown block shadow keep their own
-backgrounds; the shadow turns light gray when the terminal background is light, so the dark digits
-never sit on a near-black shadow. The finish flash is skipped while the confetti still plays.
+through. UI panels, buttons and the progress bar keep their own backgrounds. The seven-row clock
+keeps its block shadow, which turns light gray on a light terminal. The four-row clock has no
+shadow. The finish flash is skipped while the confetti still plays.
 
 With `none`, the text that floats directly on the terminal (wordmark, version, state, subline,
 label, meta, input, key hints, update notice, status and compact fallback) gets a tight black
@@ -520,7 +520,7 @@ macOS build is explicitly requested.
 | TUI cannot connect | The TUI starts the daemon itself; check `%LOCALAPPDATA%\tuick-tack\logs\tuick-tack.log`. |
 | No sound | Check the system volume and output device, and confirm that **Settings → Sound** is enabled with volume above 0%. The countdown still finishes visually. |
 | Tray icon missing | Windows hides new tray icons; open the overflow chevron. |
-| Very small window | Below 48×22 the TUI switches to a plain-text compact view (clock, label, state and essential keys). In the styled view, the countdown uses wider digits whenever they fit. |
+| Small window | At 22–26 rows, the seven-row countdown sits one blank row above its matching progress bar. The header fits on one row, and shortcuts sit just below the duration input and presets. Long times use a four-row clock if the seven-row version is too wide. Below 48 columns or 22 rows, the TUI switches to a plain-text compact view. |
 | Presets disappeared | A corrupt config is backed up and defaults are restored. Look for `config.bad-*.json` in `%APPDATA%\tuick-tack`. |
 | No update notice | Release builds check once at startup and every 24 h; `dev` builds do not. Run `tuick-tack --check-updates` and check the daemon log. |
 | No Windows notification | Check **Settings > System > Notifications** for Tuick-Tack and turn off Focus Assist. |

@@ -12,6 +12,7 @@ import (
 const (
 	GlyphW = 5
 	GlyphH = 7
+	ShortH = (GlyphH + 1) / 2
 )
 
 // Options controls scale, colors and effects.
@@ -116,6 +117,44 @@ func WidthProportional(text string, scale int) int {
 		total += (count - 1) * scale
 	}
 	return total
+}
+
+// WidthShort measures the four-row font. The clock keeps fixed-width digits
+// and uses a single column for each colon.
+func WidthShort(text string, proportional bool) int {
+	if proportional {
+		return WidthProportional(text, 1)
+	}
+	return Width(text, 1) - (GlyphW-1)*strings.Count(text, ":")
+}
+
+// DrawShort packs two pixel rows into one terminal row without a shadow.
+// Half blocks leave the unused half of a cell open to the existing backdrop.
+func DrawShort(c *canvas.Canvas, x, y int, text string, opt Options) {
+	for _, r := range strings.ToUpper(text) {
+		glyph := glyphFor(r)
+		trim := opt.Proportional || r == ':'
+		lo, hi := inkColumns(r, glyph, trim)
+		if r != ':' || !opt.HideColon {
+			for row := 0; row < GlyphH; row += 2 {
+				ink := lerp(opt.Top, opt.Bottom, float64(row)/float64(GlyphH-1))
+				style := canvas.Style{FG: ink, HasFG: true, Bold: opt.Bold}
+				for col := lo; col <= hi; col++ {
+					top := glyph[row][col] == '#'
+					bottom := row+1 < GlyphH && glyph[row+1][col] == '#'
+					switch {
+					case top && bottom:
+						c.Set(x+col-lo, y+row/2, '█', style)
+					case top:
+						c.Set(x+col-lo, y+row/2, '▀', style)
+					case bottom:
+						c.Set(x+col-lo, y+row/2, '▄', style)
+					}
+				}
+			}
+		}
+		x += columnAdvance(r, lo, hi, 1, trim) + 1
+	}
 }
 
 // Draw renders text and returns its width. scale repeats each glyph column and

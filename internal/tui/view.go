@@ -30,13 +30,12 @@ type button struct {
 	disabled bool
 }
 
-// The styled stage is supported from 48x22. Between 22 and 23 rows it drops
-// the redundant meta line so the timer, the controls and the hints still fit;
-// below the minimum the TUI switches to the plain-text compact view.
+// The styled stage is supported from 48x22. Below the minimum the TUI
+// switches to the plain-text compact view.
 const (
 	minCols   = 48
 	minRows   = 22
-	tightRows = 24
+	roomyRows = 27
 )
 
 // viewLayout is the open-stage composition: a centred measure, a two-line
@@ -46,8 +45,10 @@ const (
 // terminal.
 type viewLayout struct {
 	x, w      int
+	low       bool
 	headerY   int
 	heroY     int
+	heroH     int
 	labelY    int
 	barY      int
 	metaY     int // -1 when the meta line is dropped: tight layout, running, paused
@@ -107,12 +108,12 @@ func (m *Model) compact() bool {
 }
 
 func (m *Model) layout(w, h int) viewLayout {
-	sw := w - 8
-	if sw > 100 {
-		sw = 100
-	}
+	sw := min(w-8, 100)
 	if sw < 10 {
 		sw = w
+	}
+	if h < roomyRows {
+		return m.lowLayout(w, h, sw)
 	}
 	sx := (w - sw) / 2
 
@@ -126,25 +127,19 @@ func (m *Model) layout(w, h int) viewLayout {
 	// The block now ends with the key hints, one or two rows below the
 	// presets/controls, so it is centred as a whole and the spare rows stay
 	// under the hints rather than between the presets and the bottom edge.
-	// From 22 rows the redundant meta line is dropped to keep that minimum
-	// readable. Running and paused drop it at every height too: the hero
+	// Running and paused don't need the meta line: the hero
 	// already shows the remaining time, so reserving the row would leave a
 	// phantom gap under the progress bar and centre the block on a height
 	// it does not really have. Idle and finished keep their meta text.
-	tight := h < tightRows
-	dropMeta := tight || m.status() == engine.Running || m.status() == engine.Paused
-	// From 24 rows there is room for a last, quieter hint under the main key
-	// hints. The tight layout (22-23 rows) keeps only the essentials.
-	subHint := !tight
-	blockH := bigfont.GlyphH + 3*gap + 3
+	dropMeta := m.status() == engine.Running || m.status() == engine.Paused
+	heroH := bigfont.GlyphH
+	blockH := heroH + 3*gap + 3
 	groupH := blockH + 3*gap + 3
 	if dropMeta {
 		groupH -= gap + 1
 	}
-	if subHint {
-		// The update hint has a blank row above it.
-		groupH += 2
-	}
+	// The update hint has a blank row above it.
+	groupH += 2
 	top := headerY + 3
 	heroY := top
 	if avail := h - top; avail > groupH {
@@ -153,47 +148,19 @@ func (m *Model) layout(w, h int) viewLayout {
 	if heroY < top {
 		heroY = top
 	}
-	labelY := heroY + bigfont.GlyphH + gap
-	barGap := gap
-	if subHint && h < 25 {
-		// At the 24-row stage the space for the hint's blank row comes from
-		// between the label and the progress bar.
-		barGap = 0
-	}
-	barY := labelY + 1 + barGap
+	labelY := heroY + heroH + gap
+	barY := labelY + 1 + gap
 	metaY := -1
 	controlsY := 0
 	if dropMeta {
 		controlsY = barY + 2*gap + 1
 	} else {
 		metaY = barY + 1 + gap
-		gapBeforeControls := 2*gap + 1
-		if h < 26 {
-			// Keep the meta but tighten the gap before the input at 24-25 rows,
-			// where the update hint and its blank row need the space.
-			gapBeforeControls = gap + 1
-		}
-		controlsY = metaY + gapBeforeControls
+		controlsY = metaY + 2*gap + 1
 	}
 	chipsY := controlsY + 1
-	hintY := chipsY + 1 + gap
-	if subHint {
-		if hintY > h-3 {
-			hintY = h - 3
-		}
-	} else if hintY > h-1 {
-		hintY = h - 1
-	}
-	statusY := hintY - 1
-	if statusY < 0 {
-		statusY = 0
-	}
-	subHintY := -1
-	if subHint {
-		subHintY = hintY + 2
-	}
+	hintY := min(chipsY+1+gap, h-3)
 
-	barX := sx + 4
 	barW := sw - 8
 	if barW < 10 {
 		barW = sw
@@ -203,6 +170,7 @@ func (m *Model) layout(w, h int) viewLayout {
 		w:         sw,
 		headerY:   headerY,
 		heroY:     heroY,
+		heroH:     heroH,
 		labelY:    labelY,
 		barY:      barY,
 		metaY:     metaY,
@@ -210,11 +178,42 @@ func (m *Model) layout(w, h int) viewLayout {
 		inputY:    controlsY - 1,
 		chipsY:    chipsY,
 		hintY:     hintY,
-		subHintY:  subHintY,
-		statusY:   statusY,
-		barX:      barX,
+		subHintY:  hintY + 2,
+		statusY:   hintY - 1,
+		barX:      sx + (sw-barW)/2,
 		barW:      barW,
 	}
+}
+
+func (m *Model) lowLayout(w, h, stageW int) viewLayout {
+	idle := m.status() == engine.Idle
+	heroH, shadowH := bigfont.GlyphH, 1
+	if m.status() != engine.Finished {
+		text, _ := m.heroText()
+		if bigfont.Width(text, 1) > stageW {
+			heroH, shadowH = bigfont.ShortH, 0
+		}
+	}
+	const bodyTop = 3
+	const bottomMargin = 2
+	// Centre the clock, controls and shortcuts as one group. The separator
+	// above the shortcuts can hold a status message without moving the group.
+	bodyH := heroH + shadowH + 7
+	heroY := bodyTop + max(0, (h-bodyTop-bottomMargin-bodyH)/2)
+	barY := heroY + heroH + shadowH + 1
+	controlsY := barY + 3
+	l := viewLayout{
+		x: (w - stageW) / 2, w: stageW, low: true, headerY: 1,
+		heroY: heroY, heroH: heroH, barY: barY, labelY: -1, metaY: -1,
+		controlsY: controlsY, hintY: controlsY + 2, statusY: controlsY + 1, subHintY: -1,
+	}
+	if idle {
+		l.inputY = barY + 2
+		l.chipsY = controlsY
+	} else {
+		l.labelY = barY + 1
+	}
+	return l
 }
 
 func (m *Model) drawBackdrop(c *canvas.Canvas, w, h int) {
@@ -291,10 +290,16 @@ func (m *Model) drawContent(c *canvas.Canvas, l viewLayout) {
 	if l.w < 10 {
 		return
 	}
-	m.drawHeader(c, l.x, l.headerY, l.w)
-	m.drawHero(c, l.heroY, l.x, l.w)
-	m.drawLabel(c, l.labelY, l.x, l.w)
-	m.drawProgress(c, l.barY, l.barX, l.barW)
+	m.drawHeader(c, l.x, l.headerY, l.w, l.low)
+	heroW := m.drawHero(c, l)
+	if l.labelY >= 0 {
+		m.drawLabel(c, l.labelY, l.x, l.w, l.low)
+	}
+	if l.low {
+		m.drawProgress(c, l.barY, (c.W-heroW)/2, heroW)
+	} else {
+		m.drawProgress(c, l.barY, l.barX, l.barW)
+	}
 	if l.metaY >= 0 {
 		m.drawMeta(c, l.metaY, l.x, l.w)
 	}
@@ -317,16 +322,23 @@ func (m *Model) drawContent(c *canvas.Canvas, l viewLayout) {
 		if l.controlsY > l.metaY {
 			m.drawFinishedControls(c, l.controlsY, l.x, l.w)
 		}
-		m.drawMainHints(c, l, hintStyle, copy.T(copy.ControlsFinished), copy.T(copy.ControlsFinishedShort))
+		hint := copy.T(copy.ControlsFinished)
+		if l.low {
+			full := copy.T(copy.FinishedMeta) + " · " + hint
+			if canvas.Width(full+" · "+copy.T(copy.HelpSettings)) <= l.w {
+				hint = full
+			}
+		}
+		m.drawMainHints(c, l, hintStyle, hint, copy.T(copy.ControlsFinishedShort))
 	default:
 		if l.inputY > l.metaY {
-			m.drawInput(c, l.inputY, l.x, l.w)
+			m.drawInput(c, l.inputY, l.x, l.w, l.low)
 		}
 		if m.inputErr != "" {
 			col := m.stageColor(m.pal.Danger, m.pal.Danger, stageAccentContrast)
 			m.drawCenteredBand(c, l.chipsY, m.inputErr, canvas.Fg(col), l.x, l.w)
 		} else if l.chipsY > l.labelY {
-			m.drawChips(c, l.chipsY, l.x, l.w)
+			m.drawChips(c, l.chipsY, l.x, l.w, l.low)
 		}
 		m.drawMainHints(c, l, hintStyle, copy.T(copy.ControlsIdle), copy.T(copy.ControlsIdleShort))
 	}
@@ -359,16 +371,17 @@ func (m *Model) drawContent(c *canvas.Canvas, l viewLayout) {
 }
 
 func (m *Model) drawMainHints(c *canvas.Canvas, l viewLayout, style canvas.Style, hint, short string) {
+	w, left := l.w, l.x
 	settings := copy.T(copy.HelpSettings)
 	text := hint + " · " + settings
-	if canvas.Width(text) > l.w {
+	if canvas.Width(text) > w {
 		text = short + " · " + settings
 	}
-	if canvas.Width(text) > l.w {
+	if canvas.Width(text) > w {
 		text = settings
 	}
-	m.drawCenteredBand(c, l.hintY, text, style, l.x, l.w)
-	x := l.x + (l.w-canvas.Width(text))/2 + canvas.Width(text) - canvas.Width(settings)
+	m.drawCenteredBand(c, l.hintY, text, style, left, w)
+	x := left + (w-canvas.Width(text))/2 + canvas.Width(text) - canvas.Width(settings)
 	col := m.stageColor(m.pal.Accent, m.pal.Text, stageAccentContrast)
 	c.Text(x, l.hintY, settings, canvas.Style{FG: col, HasFG: true, Bold: true})
 	m.addHit(x, l.hintY, canvas.Width(settings), 1, hitOpenSettings, 0)
@@ -508,13 +521,31 @@ func (m *Model) compactPresets(w int) string {
 	return strings.Join(parts, " · ")
 }
 
-// drawHeader paints the two-line masthead: the wordmark on the left and the
-// state on the right, with its detail (end time, hold, finish time) below it.
-func (m *Model) drawHeader(c *canvas.Canvas, x, y, w int) {
+// drawHeader paints the wordmark on the left and state on the right.
+func (m *Model) drawHeader(c *canvas.Canvas, x, y, w int, low bool) {
 	label, col := m.statusInfo()
 	dot := m.headerDot(col)
 	right := x + w - 1
 	label = strings.ToUpper(label)
+	brand := copy.T(copy.Brand)
+	sub := m.headerSubline()
+	inline := ""
+	shortUpdate := "[" + copy.T(copy.UpdateShort) + " " + copy.T(copy.UpdateArrow) + "]"
+	if low {
+		if m.status() == engine.Running && sub != "" {
+			detail := " · " + sub
+			// Keep room for the brand, version, status and short update link.
+			required := canvas.Width(brand+" "+buildinfo.Version) + canvas.Width(label+detail) + 7
+			if m.update != nil {
+				required += canvas.Width(shortUpdate) + 2
+			}
+			if required <= w {
+				inline = detail
+				right -= canvas.Width(inline)
+			}
+		}
+		sub = ""
+	}
 	lx := right - canvas.Width(label) + 1
 	if lx < x+2 {
 		lx = x + 2
@@ -524,7 +555,6 @@ func (m *Model) drawHeader(c *canvas.Canvas, x, y, w int) {
 		dotX = x + 2
 	}
 
-	brand := copy.T(copy.Brand)
 	next := x + 2 + canvas.Width(brand)
 	// The running version follows the wordmark as a quiet suffix. When an
 	// update notice is showing, the version leaves room for its shortest form:
@@ -534,8 +564,7 @@ func (m *Model) drawHeader(c *canvas.Canvas, x, y, w int) {
 		candidate := " " + version
 		need := canvas.Width(candidate)
 		if m.update != nil {
-			short := "[" + copy.T(copy.UpdateShort) + " " + copy.T(copy.UpdateArrow) + "]"
-			need += canvas.Width(short) + 2
+			need += canvas.Width(shortUpdate) + 2
 		}
 		if next+need < dotX {
 			suffix = candidate
@@ -545,7 +574,7 @@ func (m *Model) drawHeader(c *canvas.Canvas, x, y, w int) {
 	m.band(c, x, y, brandEnd-x)
 	c.Set(x, y, '●', canvas.Fg(dot))
 	brandColor := m.stageColor(m.pal.Text, m.pal.Text, stageTextContrast)
-	c.Text(x+2, y, brand, canvas.Style{FG: brandColor, HasFG: true, Bold: true})
+	c.Text(x+2, y, brand, canvas.Style{FG: brandColor, HasFG: true, Bold: !low})
 	if suffix != "" {
 		versionColor := m.stageColor(headerVersionColor(m.pal), m.pal.Muted, stageDimContrast)
 		c.Text(next, y, suffix, canvas.Fg(versionColor))
@@ -555,13 +584,16 @@ func (m *Model) drawHeader(c *canvas.Canvas, x, y, w int) {
 		m.drawUpdateLink(c, next+2, y, dotX)
 	}
 	statusEnd := lx + canvas.Width(label)
-	m.band(c, dotX, y, statusEnd-dotX)
+	m.band(c, dotX, y, statusEnd-dotX+canvas.Width(inline))
 	c.Set(dotX, y, '●', canvas.Fg(dot))
 	c.Text(lx, y, label, canvas.Style{FG: col, HasFG: true, Bold: true})
-	if sub := m.headerSubline(); sub != "" {
+	subColor := m.stageColor(m.pal.Muted, m.pal.Muted, stageMutedContrast)
+	if inline != "" {
+		c.Text(statusEnd, y, inline, canvas.Fg(subColor))
+	}
+	if sub != "" {
 		sx := right - canvas.Width(sub) + 1
 		m.band(c, sx, y+1, canvas.Width(sub))
-		subColor := m.stageColor(m.pal.Muted, m.pal.Muted, stageMutedContrast)
 		c.Text(sx, y+1, sub, canvas.Fg(subColor))
 	}
 }
@@ -686,7 +718,7 @@ func (m *Model) statusInfo() (string, color.RGBA) {
 // canvasColor is an alias to keep the color helpers readable.
 type canvasColor = color.RGBA
 
-func (m *Model) drawHero(c *canvas.Canvas, y, x, w int) {
+func (m *Model) heroText() (string, bool) {
 	text := "00:00"
 	ghost := false
 	switch m.status() {
@@ -706,6 +738,42 @@ func (m *Model) drawHero(c *canvas.Canvas, y, x, w int) {
 			}
 		}
 	}
+	return text, ghost
+}
+
+func (m *Model) drawHero(c *canvas.Canvas, l viewLayout) int {
+	text, ghost := m.heroText()
+	shadow := theme.Scale(m.pal.BG, 0.5)
+	light := m.lightStage()
+	if light {
+		// A near-black shadow would merge with the digits' dark ink.
+		shadow = theme.Scale(m.termBG, 0.94)
+	}
+	top, bottom := m.heroColors(ghost)
+	if l.low && ghost {
+		top = theme.Lerp(m.pal.Text, m.pal.Muted, 0.15)
+		bottom = theme.Lerp(m.pal.Muted, m.pal.BG, 0.45)
+		if theme.Contrast(bottom, m.pal.BG) < stageDimContrast {
+			bottom = m.pal.Muted
+		}
+		if light {
+			// Use the large-glyph floor for the lighter end to leave room
+			// for a visible ramp even on mid-grey terminals.
+			top = theme.Ink(top, shadow, stageDimContrast)
+			bottom = theme.Ink(bottom, shadow, stageTextContrast)
+		}
+	}
+	opt := bigfont.Options{
+		Top: top, Bottom: bottom, Bold: true,
+		HideColon: !m.cfg.ReduceMotion && m.status() != engine.Paused &&
+			m.status() != engine.Finished && (m.now().UnixMilli()/500)%2 == 1,
+	}
+	x, y, w := l.x, l.heroY, l.w
+	if l.heroH == bigfont.ShortH {
+		bw := bigfont.WidthShort(text, false)
+		bigfont.DrawShort(c, x+(w-bw)/2, y, text, opt)
+		return bw
+	}
 
 	scale := 1
 	proportional := false
@@ -714,7 +782,7 @@ func (m *Model) drawHero(c *canvas.Canvas, y, x, w int) {
 		// words do it on their own, and proportional spacing trims the glyph
 		// bearings so TIME'S UP! and FINISHED! do not fall back to thin 1x
 		// glyphs. The hero block is always seven rows, so width decides.
-		if m.width >= 100 && bigfont.WidthProportional(text, 2) <= w {
+		if (l.low || c.W >= 100) && bigfont.WidthProportional(text, 2) <= w {
 			scale = 2
 			proportional = true
 		}
@@ -732,40 +800,34 @@ func (m *Model) drawHero(c *canvas.Canvas, y, x, w int) {
 		bw = bigfont.Width(text, scale)
 	}
 	if bw > w {
-		// Extremely narrow terminal: keep the clock rather than clipping the
-		// celebration word.
 		if m.status() == engine.Finished {
-			text = "0:00"
-			bw = bigfont.Width(text, 1)
+			if l.low {
+				proportional = true
+				bw = bigfont.WidthProportional(text, 1)
+				if bw > w {
+					text = copy.T(copy.HeroDone)
+					bw = bigfont.WidthProportional(text, 1)
+				}
+			} else {
+				// Keep the clock rather than clipping the celebration word.
+				text = "0:00"
+				bw = bigfont.Width(text, 1)
+			}
+		} else {
+			// A two-digit hour value can use the side margins on narrow panes.
+			x, w = 0, c.W
 		}
-	}
-	top, bottom := m.heroColors(ghost)
-	hideColon := false
-	if !m.cfg.ReduceMotion && m.status() != engine.Paused && m.status() != engine.Finished {
-		hideColon = (m.now().UnixMilli()/500)%2 == 1
-	}
-	shadow := theme.Scale(m.pal.BG, 0.5)
-	if m.lightStage() {
-		// Keep the block shadow, but make it a light gray: a near-black
-		// shadow under dark ink would merge the digits into a dark mass on a
-		// light terminal. The pastel accents of the theme library need a
-		// lighter shadow than the old palettes to keep their dark ink at 3:1.
-		shadow = theme.Scale(m.termBG, 0.94)
 	}
 	bx := x + (w-bw)/2
 	if bx < x {
 		bx = x
 	}
-	bigfont.Draw(c, bx, y, text, bigfont.Options{
-		Scale:        scale,
-		Top:          top,
-		Bottom:       bottom,
-		Shadow:       shadow,
-		HasShadow:    true,
-		Bold:         true,
-		HideColon:    hideColon,
-		Proportional: proportional,
-	})
+	opt.Scale = scale
+	opt.Shadow = shadow
+	opt.HasShadow = true
+	opt.Proportional = proportional
+	bigfont.Draw(c, bx, y, text, opt)
+	return bw
 }
 
 func (m *Model) heroColors(ghost bool) (canvasColor, canvasColor) {
@@ -794,7 +856,7 @@ func (m *Model) heroColors(ghost bool) (canvasColor, canvasColor) {
 	}
 }
 
-func (m *Model) drawLabel(c *canvas.Canvas, y, x, w int) {
+func (m *Model) drawLabel(c *canvas.Canvas, y, x, w int, short bool) {
 	text := copy.T(copy.ReadyTitle)
 	col := m.stageColor(m.pal.Muted, m.pal.Muted, stageMutedContrast)
 	switch m.status() {
@@ -805,7 +867,7 @@ func (m *Model) drawLabel(c *canvas.Canvas, y, x, w int) {
 		text = copy.T(copy.FinishedTitle, m.finishLabel())
 		col = m.stageColor(m.pal.Text, m.pal.Text, stageTextContrast)
 	}
-	m.drawCenteredBand(c, y, text, canvas.Style{FG: col, HasFG: true, Bold: true}, x, w)
+	m.drawCenteredBand(c, y, text, canvas.Style{FG: col, HasFG: true, Bold: !short}, x, w)
 }
 
 // currentLabel is the goal shown under the countdown, with a neutral fallback
@@ -894,7 +956,7 @@ func (m *Model) endClock() string {
 	return m.now().Add(m.remaining()).Format("15:04")
 }
 
-func (m *Model) drawInput(c *canvas.Canvas, y, x, w int) {
+func (m *Model) drawInput(c *canvas.Canvas, y, x, w int, short bool) {
 	text := m.input
 	prompt := "› "
 	col := m.stageColor(m.pal.Text, m.pal.Text, stageTextContrast)
@@ -917,7 +979,7 @@ func (m *Model) drawInput(c *canvas.Canvas, y, x, w int) {
 		sx = x
 	}
 	m.band(c, sx, y, lineW)
-	c.Text(sx, y, prompt, canvas.Style{FG: promptCol, HasFG: true, Bold: true})
+	c.Text(sx, y, prompt, canvas.Style{FG: promptCol, HasFG: true, Bold: !short || m.input != ""})
 	c.Text(sx+canvas.Width(prompt), y, text, canvas.Fg(col))
 	if text == m.input {
 		c.Set(sx+canvas.Width(prompt)+canvas.Width(text), y, '_', canvas.Style{FG: promptCol, HasFG: true, Bold: true})
@@ -945,7 +1007,7 @@ func (m *Model) chips() []chip {
 	return out
 }
 
-func (m *Model) drawChips(c *canvas.Canvas, y, x, w int) {
+func (m *Model) drawChips(c *canvas.Canvas, y, x, w int, short bool) {
 	items := m.chips()
 	plusW := 5
 	budget := w
@@ -995,7 +1057,7 @@ func (m *Model) drawChips(c *canvas.Canvas, y, x, w int) {
 	c.Fill(sx, y, plusW, 1, canvas.Full(m.pal.Accent, bg))
 	c.Set(sx, y, '[', canvas.Fg(m.pal.Muted))
 	c.Set(sx+plusW-1, y, ']', canvas.Fg(m.pal.Muted))
-	c.Text(sx+1, y, " + ", canvas.Style{FG: m.pal.Accent, HasFG: true, Bold: true})
+	c.Text(sx+1, y, " + ", canvas.Style{FG: m.pal.Accent, HasFG: true, Bold: !short})
 	m.addHit(sx, y, plusW, 1, hitPlus, -1)
 }
 
