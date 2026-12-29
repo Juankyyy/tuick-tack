@@ -197,6 +197,7 @@ type Widget struct {
 	hover          bool
 	hoverFade      fadeState
 	placed         rect // widget bounds used for the last placement
+	dockSlide      dockSlide
 	menuOpen       bool
 	hiddenUntil    time.Time
 	finishWin      finishWindow
@@ -506,7 +507,8 @@ func (w *Widget) tick() {
 	if w.visible && w.tray.dock != nil && settings.Enabled && st.Status != engine.Idle {
 		probeInterval = dockPollInterval * time.Millisecond
 	}
-	if w.envAt.IsZero() || now.Sub(w.envAt) >= probeInterval {
+	probed := w.envAt.IsZero() || now.Sub(w.envAt) >= probeInterval
+	if probed {
 		w.desktop = w.probeDesktop()
 		w.envAt = now
 	}
@@ -517,6 +519,7 @@ func (w *Widget) tick() {
 		!w.finishWin.closed(now)
 	switching := target.monitor != w.tray.monitor || (target.dock == nil) != (w.tray.dock == nil)
 	if w.visible && (!show || switching) {
+		w.dockSlide = dockSlide{}
 		if w.sourcePlacementAvailable(settings.AllowFullscreen) {
 			w.beginHide(now)
 			w.advanceFade(now)
@@ -555,6 +558,23 @@ func (w *Widget) tick() {
 		cell = CellForDPI(target.dpi)
 	}
 	layout := target.layout(cell, st)
+	destination := target.widgetRect(layout)
+	sliding := false
+	if w.visible && w.haveLayout && layout == w.layout && destination != w.placed &&
+		target.dock != nil && w.animations && !cfg.ReduceMotion {
+		origin := w.desktop.dockSlideOrigin(target.dock, w.placed, destination)
+		if origin != w.placed {
+			w.dockSlide = dockSlide{}
+		}
+		next := w.dockSlide.step(origin, destination, now)
+		if next != w.placed && w.moveTo(int(next.Left), int(next.Top)) {
+			w.placed = next
+		}
+		sliding = true
+	}
+	if !sliding {
+		w.dockSlide = dockSlide{}
+	}
 	if !w.visible {
 		w.animations = systemAnimations()
 		w.layout = layout
@@ -563,7 +583,7 @@ func (w *Widget) tick() {
 			rise = riseOffset(0, layout, w.trayHeight())
 		}
 		w.place(layout, rise)
-	} else if !w.haveLayout || layout != w.layout || target.widgetRect(layout) != w.placed {
+	} else if !sliding && (!w.haveLayout || layout != w.layout || destination != w.placed) {
 		w.layout = layout
 		rise := 0
 		if w.fade.active {
@@ -573,6 +593,7 @@ func (w *Widget) tick() {
 	}
 	w.haveLayout = true
 	w.beginShow(now)
+	animatedPaint := w.hoverFade.active || !cfg.ReduceMotion && w.bursting(now)
 	if w.fade.active {
 		w.advanceFade(now)
 	}
@@ -580,8 +601,12 @@ func (w *Widget) tick() {
 		w.hoverFade.step(now)
 	}
 	w.setPace(w.paceFor(now, cfg.ReduceMotion))
-	w.raise()
-	procInvalidateRect.Call(uintptr(w.hwnd), 0, 0)
+	if probed || !sliding {
+		w.raise()
+	}
+	if probed || !sliding || animatedPaint {
+		procInvalidateRect.Call(uintptr(w.hwnd), 0, 0)
+	}
 }
 
 // sourcePlacementAvailable lets the old placement fade only while it is safe.
@@ -595,7 +620,7 @@ func (w *Widget) sourcePlacementAvailable(allowFullscreen bool) bool {
 			if tray.monitor != w.tray.monitor || tray.dock == nil || tray.fullscreen && !allowFullscreen {
 				continue
 			}
-			return tray.dock.slot(w.layout) == w.placed
+			return w.desktop.dockSpaceFree(tray.dock, w.placed)
 		}
 		return false
 	}
@@ -610,11 +635,10 @@ func (w *Widget) bursting(now time.Time) bool {
 	return burstActive(w.finishWin.elapsed(now))
 }
 
-// paceFor returns the tick interval: 60 fps while the open/close fade or the
-// hover transition runs, 30 fps for the finish burst and the idle cadence
-// otherwise.
+// paceFor returns the tick interval: about 60 fps for motion and fades,
+// 30 fps for the finish burst and the idle cadence otherwise.
 func (w *Widget) paceFor(now time.Time, reduceMotion bool) uintptr {
-	if w.fade.active || w.hoverFade.active {
+	if w.fade.active || w.hoverFade.active || !w.dockSlide.at.IsZero() {
 		return fadeInterval
 	}
 	if w.visible && !reduceMotion && w.bursting(now) {
@@ -686,13 +710,18 @@ func (w *Widget) place(layout Layout, dy int) {
 // move slides the already-sized window during the open/close animation. It
 // leaves the region alone so the 60 fps frames stay cheap.
 func (w *Widget) move(layout Layout, dy int) {
-	if w.hwnd == 0 {
-		return
-	}
 	x, y := w.position(layout, dy)
-	procSetWindowPos.Call(
+	w.moveTo(x, y)
+}
+
+func (w *Widget) moveTo(x, y int) bool {
+	if w.hwnd == 0 {
+		return false
+	}
+	ok, _, _ := procSetWindowPos.Call(
 		uintptr(w.hwnd), ^uintptr(0),
 		uintptr(x), uintptr(y), 0, 0, swpNoSize|swpNoActivate|swpNoZOrder)
+	return ok != 0
 }
 
 // position returns the window origin for a layout and a vertical animation
@@ -804,7 +833,7 @@ func (w *Widget) advanceFade(now time.Time) {
 	w.setAlpha(v)
 	// Display changes can invalidate the next layout while the current
 	// placement is still usable for the closing slide.
-	if !w.placed.empty() {
+	if w.tray.dock == nil && !w.placed.empty() {
 		w.move(w.layout, riseOffset(v, w.layout, w.trayHeight()))
 	}
 	if !w.fade.active && v <= 0 {
@@ -844,7 +873,7 @@ func (w *Widget) refreshAnimations() {
 		return
 	}
 	w.setAlpha(1)
-	if !w.placed.empty() {
+	if w.tray.dock == nil && !w.placed.empty() {
 		w.move(w.layout, 0)
 	}
 }
