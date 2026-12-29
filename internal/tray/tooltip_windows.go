@@ -280,10 +280,11 @@ func trayIconHover(owner uintptr, point menuPoint, surface uintptr) trayHover {
 }
 
 type trayTooltipContent struct {
-	native, primary, status, context string
-	progress                         int
-	state                            engine.Status
-	hasProgress                      bool
+	native, primary, status string
+	context, endsAt         string
+	progress                int
+	state                   engine.Status
+	hasProgress             bool
 }
 
 func tooltipContent(st engine.State) trayTooltipContent {
@@ -299,7 +300,7 @@ func tooltipContent(st engine.State) trayTooltipContent {
 			c.status = uicopy.T(uicopy.TrayHoverPaused)
 			c.native = uicopy.T(uicopy.TrayHoverStatusLine, c.primary, c.status)
 		} else if !st.EndAt.IsZero() {
-			c.context = uicopy.T(uicopy.TrayHoverEnds, c.context, st.EndAt.Local().Format("15:04"))
+			c.endsAt = uicopy.T(uicopy.TrayHoverEnds, st.EndAt.Local().Format("15:04"))
 		}
 		if st.Duration > 0 {
 			c.hasProgress = true

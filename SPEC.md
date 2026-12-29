@@ -492,7 +492,10 @@ La cabecera solo aparece en `running` y `paused` y muestra la etiqueta si existe
 tiempo restante y el estado. El tooltip nativo muestra `Ready`, `12:30 left`,
 `08:42 · Paused` o `Done!`. Los estilos Compact y Detailed detectan el movimiento sobre el
 icono de bandeja y muestran, tras una pausa breve, una ventana Catppuccin sin activación ni
-captura de clics, posicionada junto al icono y ajustada al monitor. Se cierra al salir del
+captura de clics, posicionada junto al icono y ajustada al monitor. Compact usa texto
+monoespaciado y un punto circular; Detailed toma el reloj de bloques 5×7 de la TUI y
+añade una barra con degradado y marcas al 25 %, 50 % y 75 % que se ocultan cuando el progreso
+las alcanza. En reposo ambos se reducen a una línea `READY`. Se cierra al salir del
 icono o al desaparecer el área de desbordamiento. En alto contraste o si falla la ventana
 se usa el tooltip nativo y el daemon registra el motivo.
 

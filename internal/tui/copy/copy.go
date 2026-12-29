@@ -894,7 +894,7 @@ var texts = map[Key]string{
 	TrayHoverFinished:           "Finished",
 	TrayHoverStatusLine:         "%s · %s",
 	TrayHoverTotal:              "%s total",
-	TrayHoverEnds:               "%s · Ends at %s",
+	TrayHoverEnds:               "Ends at %s",
 	TrayHoverCompleted:          "%s completed",
 	TrayRunning:                 "Tuick-Tack · %s remaining",
 	TrayPaused:                  "Tuick-Tack · %s paused",

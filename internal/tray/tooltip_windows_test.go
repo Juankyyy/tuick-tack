@@ -4,7 +4,10 @@ import (
 	"testing"
 	"time"
 
+	"tuick-tack/internal/config"
 	"tuick-tack/internal/engine"
+	"tuick-tack/internal/tui/bigfont"
+	"tuick-tack/internal/tui/theme"
 )
 
 func TestTooltipContentTracksCountdown(t *testing.T) {
@@ -13,24 +16,43 @@ func TestTooltipContentTracksCountdown(t *testing.T) {
 		state       engine.Status
 		native      string
 		context     string
+		endsAt      string
 		progress    int
 		hasProgress bool
 	}{
-		{engine.Idle, "Ready", "", 0, false},
-		{engine.Running, "12:30 left", "25 min total · Ends at 14:37", 50, true},
-		{engine.Paused, "12:30 · Paused", "25 min total", 50, true},
-		{engine.Finished, "Done!", "25 min completed", 100, true},
+		{engine.Idle, "Ready", "", "", 0, false},
+		{engine.Running, "12:30 left", "25 min total", "Ends at 14:37", 50, true},
+		{engine.Paused, "12:30 · Paused", "25 min total", "", 50, true},
+		{engine.Finished, "Done!", "25 min completed", "", 100, true},
 	} {
 		t.Run(string(tt.state), func(t *testing.T) {
 			content := tooltipContent(engine.State{
 				Status: tt.state, Duration: 25 * time.Minute,
 				Remaining: 12*time.Minute + 30*time.Second, EndAt: end,
 			})
-			if content.native != tt.native || content.context != tt.context ||
+			if content.native != tt.native || content.context != tt.context || content.endsAt != tt.endsAt ||
 				content.progress != tt.progress || content.hasProgress != tt.hasProgress {
 				t.Fatalf("tooltip content = %+v; want %+v", content, tt)
 			}
 		})
+	}
+}
+
+func TestDetailedTooltipUsesInlineReadyAndBlockClock(t *testing.T) {
+	popup := trayTooltipPopup{mode: config.TrayTooltipDetailed, content: tooltipContent(engine.State{Status: engine.Idle})}
+	if primary, status := popup.content.inlineText(); popup.detailed() || primary != "READY" || status != "" {
+		t.Fatalf("idle popup should show just READY, got %q and %q", primary, status)
+	}
+	popup.content = tooltipContent(engine.State{
+		Status: engine.Running, Duration: 24 * time.Hour, Remaining: 10 * time.Hour,
+	})
+	pal := theme.Get(config.ThemeCatppuccin)
+	clock := tooltipClock(popup.content, pal)
+	if !popup.detailed() || clock.H != bigfont.GlyphH || clock.W != bigfont.Width("10:00:00", 1) {
+		t.Fatalf("long countdown should use the seven-row block clock, got %d×%d", clock.W, clock.H)
+	}
+	if top, bottom := clock.At(2, 0), clock.At(2, bigfont.GlyphH-1); top.FG != pal.Text || bottom.FG != pal.Accent {
+		t.Fatalf("block clock gradient = %v to %v; want %v to %v", top.FG, bottom.FG, pal.Text, pal.Accent)
 	}
 }
 
