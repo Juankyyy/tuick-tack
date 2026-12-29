@@ -2,7 +2,10 @@
 
 package tray
 
-import "sync"
+import (
+	"log"
+	"sync"
+)
 
 // Tray is the no-op menu-bar controller used when the binary is built without
 // cgo. It keeps the daemon API identical, so the rest of the daemon compiles
@@ -15,7 +18,7 @@ type Tray struct {
 }
 
 // New returns a headless tray bound to actions.
-func New(actions Actions) *Tray {
+func New(actions Actions, _ *log.Logger) *Tray {
 	return &Tray{actions: actions, quit: make(chan struct{})}
 }
 

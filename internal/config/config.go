@@ -18,7 +18,7 @@ import (
 
 const (
 	// Version is the schema version understood by this build.
-	Version = 14
+	Version = 15
 	// MaxPresets is the maximum number of stored presets.
 	MaxPresets = 16
 	// MinSeconds and MaxSeconds bound a preset or countdown.
@@ -36,6 +36,21 @@ const (
 	// DefaultQuickCountdown opens the TUI after a terminal duration command.
 	DefaultQuickCountdown = QuickCountdownOpenTUI
 )
+
+// Tray tooltip styles stored in config.json. None uses the Windows tooltip.
+const (
+	TrayTooltipNone     = "none"
+	TrayTooltipCompact  = "compact"
+	TrayTooltipDetailed = "detailed"
+)
+
+func ValidTrayTooltip(style string) bool {
+	switch style {
+	case TrayTooltipNone, TrayTooltipCompact, TrayTooltipDetailed:
+		return true
+	}
+	return false
+}
 
 // Sound names are stable identifiers stored in config.json.
 const (
@@ -169,6 +184,7 @@ type Config struct {
 	Background              string   `json:"background"`
 	ReadableText            bool     `json:"readable_text"`
 	QuickCountdown          string   `json:"quick_countdown"`
+	TrayTooltip             string   `json:"tray_tooltip"`
 	ReduceMotion            bool     `json:"reduce_motion"`
 	CompletionNotifications bool     `json:"completion_notifications"`
 	MiniTimer               bool     `json:"mini_timer"`
@@ -216,6 +232,7 @@ func Default() Config {
 		Background:          DefaultBackground,
 		ReadableText:        true,
 		QuickCountdown:      DefaultQuickCountdown,
+		TrayTooltip:         TrayTooltipNone,
 		MiniTimer:           true,
 		MiniTimerBackground: MiniTimerBackgroundSolid,
 		Sound:               true,
@@ -383,6 +400,9 @@ func Migrate(c Config) (Config, bool) {
 	if c.Version < 14 && c.MiniTimerBackground == legacyMiniTimerBackgroundTinted {
 		c.MiniTimerBackground = MiniTimerBackgroundAcrylic
 	}
+	if c.Version < 15 {
+		c.TrayTooltip = TrayTooltipNone
+	}
 	c.Version = Version
 	return c, true
 }
@@ -403,6 +423,9 @@ func Validate(c Config) error {
 	}
 	if !ValidQuickCountdown(c.QuickCountdown) {
 		return fmt.Errorf("unknown quick countdown mode %q", c.QuickCountdown)
+	}
+	if !ValidTrayTooltip(c.TrayTooltip) {
+		return fmt.Errorf("unknown tray tooltip style %q", c.TrayTooltip)
 	}
 	if !ValidBackground(c.Background) {
 		return fmt.Errorf("unknown background %q", c.Background)
@@ -449,6 +472,9 @@ func Normalize(c Config) Config {
 	}
 	if c.MiniTimerBackground == "" {
 		c.MiniTimerBackground = MiniTimerBackgroundSolid
+	}
+	if c.TrayTooltip == "" {
+		c.TrayTooltip = TrayTooltipNone
 	}
 	for i := range c.Presets {
 		c.Presets[i].Label = strings.TrimSpace(c.Presets[i].Label)

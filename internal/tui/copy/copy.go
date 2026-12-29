@@ -388,82 +388,97 @@ const (
 	StartupInstalled        = Key("startup.installed")
 	StartupRemoved          = Key("startup.removed")
 
-	TrayReady                = Key("tray.ready")
-	TrayRunning              = Key("tray.running")
-	TrayPaused               = Key("tray.paused")
-	TrayFinished             = Key("tray.finished")
-	TrayDismiss              = Key("tray.dismiss")
-	TrayRemainingStatus      = Key("tray.remaining.status")
-	TrayPausedStatus         = Key("tray.paused.status")
-	TrayNamedStatus          = Key("tray.named.status")
-	TrayRunningTooltip       = Key("tray.running.tooltip")
-	TrayPausedTooltip        = Key("tray.paused.tooltip")
-	TrayOpen                 = Key("tray.open")
-	TrayOpenTooltip          = Key("tray.open.tooltip")
-	TrayStart                = Key("tray.start")
-	TrayStartTooltip         = Key("tray.start.tooltip")
-	TrayStartPreset          = Key("tray.start.preset")
-	TrayCustom               = Key("tray.custom")
-	TrayCustomTooltip        = Key("tray.custom.tooltip")
-	TrayPause                = Key("tray.pause")
-	TrayResume               = Key("tray.resume")
-	TrayPauseTooltip         = Key("tray.pause.tooltip")
-	TrayStop                 = Key("tray.stop")
-	TrayStopTooltip          = Key("tray.stop.tooltip")
-	TraySound                = Key("tray.sound")
-	TraySoundTooltip         = Key("tray.sound.tooltip")
-	TraySoundSettings        = Key("tray.sound.settings")
-	TraySoundSettingsTooltip = Key("tray.sound.settings.tooltip")
-	TraySoundPresetTooltip   = Key("tray.sound.preset.tooltip")
-	TraySoundPreview         = Key("tray.sound.preview")
-	TraySoundPreviewTooltip  = Key("tray.sound.preview.tooltip")
-	TrayVolume               = Key("tray.volume")
-	TrayVolumeTooltip        = Key("tray.volume.tooltip")
-	TrayVolumeValue          = Key("tray.volume.value")
-	TrayVolumeLevel          = Key("tray.volume.level")
-	TrayVolumeDown           = Key("tray.volume.down")
-	TrayVolumeDownTooltip    = Key("tray.volume.down.tooltip")
-	TrayVolumeUp             = Key("tray.volume.up")
-	TrayVolumeUpTooltip      = Key("tray.volume.up.tooltip")
-	TrayStartup              = Key("tray.startup")
-	TrayStartupTooltip       = Key("tray.startup.tooltip")
-	MiniTimerHide            = Key("minitimer.hide")
-	MiniTimerTitle           = Key("minitimer.title")
-	MiniTimerEnabled         = Key("minitimer.enabled")
-	MiniTimerDisplay         = Key("minitimer.display")
-	MiniTimerFullscreen      = Key("minitimer.fullscreen")
-	MiniTimerTheme           = Key("minitimer.theme")
-	MiniTimerBackground      = Key("minitimer.background")
-	MiniTimerSolid           = Key("minitimer.background.solid")
-	MiniTimerAcrylic         = Key("minitimer.background.acrylic")
-	MiniTimerBackgroundNA    = Key("minitimer.background.unavailable")
-	MiniTimerOn              = Key("minitimer.on")
-	MiniTimerOff             = Key("minitimer.off")
-	MiniTimerAutomatic       = Key("minitimer.automatic")
-	MiniTimerPrimaryOnly     = Key("minitimer.primaryonly")
-	MiniTimerFollowTUI       = Key("minitimer.followtui")
-	MiniTimerHint            = Key("minitimer.hint")
-	MiniTimerThemeHint       = Key("minitimer.theme.hint")
-	MiniTimerApplyHint       = Key("minitimer.apply.hint")
-	MiniTimerUnsupported     = Key("minitimer.unsupported")
-	SettingsTitle            = Key("settings.title")
-	SettingsSectionTitle     = Key("settings.section.title")
-	SettingsGeneral          = Key("settings.general")
-	SettingsAppearance       = Key("settings.appearance")
-	SettingsAlerts           = Key("settings.alerts")
-	SettingsTaskbar          = Key("settings.taskbar")
-	SettingsTheme            = Key("settings.theme")
-	SettingsBackdrop         = Key("settings.backdrop")
-	SettingsReadable         = Key("settings.readable")
-	SettingsQuickCountdown   = Key("settings.quickcountdown")
-	SettingsOpenTUI          = Key("settings.open.tui")
-	SettingsBackground       = Key("settings.background")
-	SettingsOpenTUINote      = Key("settings.open.tui.note")
-	SettingsBackgroundNote   = Key("settings.background.note")
-	SettingsHint             = Key("settings.hint")
-	SettingsCloseHint        = Key("settings.close.hint")
-	SettingsUnavailable      = Key("settings.unavailable")
-	SettingsUnsupported      = Key("settings.unsupported")
+	TrayReady                   = Key("tray.ready")
+	TrayHoverReady              = Key("tray.hover.ready")
+	TrayHoverDone               = Key("tray.hover.done")
+	TrayHoverLeft               = Key("tray.hover.left")
+	TrayHoverPaused             = Key("tray.hover.paused")
+	TrayHoverRunning            = Key("tray.hover.running")
+	TrayHoverFinished           = Key("tray.hover.finished")
+	TrayHoverStatusLine         = Key("tray.hover.statusline")
+	TrayHoverTotal              = Key("tray.hover.total")
+	TrayHoverEnds               = Key("tray.hover.ends")
+	TrayHoverCompleted          = Key("tray.hover.completed")
+	TrayRunning                 = Key("tray.running")
+	TrayPaused                  = Key("tray.paused")
+	TrayFinished                = Key("tray.finished")
+	TrayDismiss                 = Key("tray.dismiss")
+	TrayRemainingStatus         = Key("tray.remaining.status")
+	TrayPausedStatus            = Key("tray.paused.status")
+	TrayNamedStatus             = Key("tray.named.status")
+	TrayRunningTooltip          = Key("tray.running.tooltip")
+	TrayPausedTooltip           = Key("tray.paused.tooltip")
+	TrayOpen                    = Key("tray.open")
+	TrayOpenTooltip             = Key("tray.open.tooltip")
+	TrayStart                   = Key("tray.start")
+	TrayStartTooltip            = Key("tray.start.tooltip")
+	TrayStartPreset             = Key("tray.start.preset")
+	TrayCustom                  = Key("tray.custom")
+	TrayCustomTooltip           = Key("tray.custom.tooltip")
+	TrayPause                   = Key("tray.pause")
+	TrayResume                  = Key("tray.resume")
+	TrayPauseTooltip            = Key("tray.pause.tooltip")
+	TrayStop                    = Key("tray.stop")
+	TrayStopTooltip             = Key("tray.stop.tooltip")
+	TraySound                   = Key("tray.sound")
+	TraySoundTooltip            = Key("tray.sound.tooltip")
+	TraySoundSettings           = Key("tray.sound.settings")
+	TraySoundSettingsTooltip    = Key("tray.sound.settings.tooltip")
+	TraySoundPresetTooltip      = Key("tray.sound.preset.tooltip")
+	TraySoundPreview            = Key("tray.sound.preview")
+	TraySoundPreviewTooltip     = Key("tray.sound.preview.tooltip")
+	TrayVolume                  = Key("tray.volume")
+	TrayVolumeTooltip           = Key("tray.volume.tooltip")
+	TrayVolumeValue             = Key("tray.volume.value")
+	TrayVolumeLevel             = Key("tray.volume.level")
+	TrayVolumeDown              = Key("tray.volume.down")
+	TrayVolumeDownTooltip       = Key("tray.volume.down.tooltip")
+	TrayVolumeUp                = Key("tray.volume.up")
+	TrayVolumeUpTooltip         = Key("tray.volume.up.tooltip")
+	TrayStartup                 = Key("tray.startup")
+	TrayStartupTooltip          = Key("tray.startup.tooltip")
+	MiniTimerHide               = Key("minitimer.hide")
+	MiniTimerTitle              = Key("minitimer.title")
+	MiniTimerEnabled            = Key("minitimer.enabled")
+	MiniTimerDisplay            = Key("minitimer.display")
+	MiniTimerFullscreen         = Key("minitimer.fullscreen")
+	MiniTimerTheme              = Key("minitimer.theme")
+	MiniTimerBackground         = Key("minitimer.background")
+	MiniTimerSolid              = Key("minitimer.background.solid")
+	MiniTimerAcrylic            = Key("minitimer.background.acrylic")
+	MiniTimerBackgroundNA       = Key("minitimer.background.unavailable")
+	MiniTimerOn                 = Key("minitimer.on")
+	MiniTimerOff                = Key("minitimer.off")
+	MiniTimerAutomatic          = Key("minitimer.automatic")
+	MiniTimerPrimaryOnly        = Key("minitimer.primaryonly")
+	MiniTimerFollowTUI          = Key("minitimer.followtui")
+	MiniTimerHint               = Key("minitimer.hint")
+	MiniTimerThemeHint          = Key("minitimer.theme.hint")
+	MiniTimerApplyHint          = Key("minitimer.apply.hint")
+	MiniTimerUnsupported        = Key("minitimer.unsupported")
+	SettingsTitle               = Key("settings.title")
+	SettingsSectionTitle        = Key("settings.section.title")
+	SettingsGeneral             = Key("settings.general")
+	SettingsAppearance          = Key("settings.appearance")
+	SettingsAlerts              = Key("settings.alerts")
+	SettingsTaskbar             = Key("settings.taskbar")
+	SettingsTrayTooltip         = Key("settings.traytooltip")
+	SettingsTrayTooltipNone     = Key("settings.traytooltip.none")
+	SettingsTrayTooltipCompact  = Key("settings.traytooltip.compact")
+	SettingsTrayTooltipDetailed = Key("settings.traytooltip.detailed")
+	SettingsTrayTooltipNote     = Key("settings.traytooltip.note")
+	SettingsTheme               = Key("settings.theme")
+	SettingsBackdrop            = Key("settings.backdrop")
+	SettingsReadable            = Key("settings.readable")
+	SettingsQuickCountdown      = Key("settings.quickcountdown")
+	SettingsOpenTUI             = Key("settings.open.tui")
+	SettingsBackground          = Key("settings.background")
+	SettingsOpenTUINote         = Key("settings.open.tui.note")
+	SettingsBackgroundNote      = Key("settings.background.note")
+	SettingsHint                = Key("settings.hint")
+	SettingsCloseHint           = Key("settings.close.hint")
+	SettingsUnavailable         = Key("settings.unavailable")
+	SettingsUnsupported         = Key("settings.unsupported")
 
 	SettingsStartupNote             = Key("settings.startup.note")
 	SettingsStartupFailed           = Key("settings.startup.failed")
@@ -870,82 +885,97 @@ var texts = map[Key]string{
 	StartupInstalled: "Tuick-Tack will start with Windows.",
 	StartupRemoved:   "Tuick-Tack will no longer start with Windows.",
 
-	TrayReady:                "Tuick-Tack · ready",
-	TrayRunning:              "Tuick-Tack · %s remaining",
-	TrayPaused:               "Tuick-Tack · %s paused",
-	TrayFinished:             "Tuick-Tack · time's up!",
-	TrayDismiss:              "Dismiss",
-	TrayRemainingStatus:      "%s remaining",
-	TrayPausedStatus:         "%s paused",
-	TrayNamedStatus:          "%s · %s",
-	TrayRunningTooltip:       "Tuick-Tack · %s remaining (%s)",
-	TrayPausedTooltip:        "Tuick-Tack · %s paused (%s)",
-	TrayOpen:                 "Open Tuick-Tack",
-	TrayOpenTooltip:          "Open the terminal UI",
-	TrayStart:                "Start",
-	TrayStartTooltip:         "Start a preset",
-	TrayStartPreset:          "Start %s",
-	TrayCustom:               "Custom…",
-	TrayCustomTooltip:        "Type a duration in the TUI",
-	TrayPause:                "Pause",
-	TrayResume:               "Resume",
-	TrayPauseTooltip:         "Pause the countdown",
-	TrayStop:                 "Stop",
-	TrayStopTooltip:          "Stop the countdown",
-	TraySound:                "Sound",
-	TraySoundTooltip:         "Play the selected sound at zero",
-	TraySoundSettings:        "Sound settings",
-	TraySoundSettingsTooltip: "Choose the completion sound",
-	TraySoundPresetTooltip:   "Use %s at zero",
-	TraySoundPreview:         "Preview",
-	TraySoundPreviewTooltip:  "Play the selected sound",
-	TrayVolume:               "Volume",
-	TrayVolumeTooltip:        "Completion sound volume",
-	TrayVolumeValue:          "Volume %d%%",
-	TrayVolumeLevel:          "%d%%",
-	TrayVolumeDown:           "-5%",
-	TrayVolumeDownTooltip:    "Lower the volume by 5%",
-	TrayVolumeUp:             "+5%",
-	TrayVolumeUpTooltip:      "Raise the volume by 5%",
-	TrayStartup:              "Start with Windows",
-	TrayStartupTooltip:       "Launch the daemon at sign-in",
-	MiniTimerHide:            "Hide mini timer",
-	MiniTimerTitle:           "Mini timer",
-	MiniTimerEnabled:         "Enabled",
-	MiniTimerDisplay:         "Display",
-	MiniTimerFullscreen:      "Show over fullscreen",
-	MiniTimerTheme:           "Theme",
-	MiniTimerBackground:      "Background",
-	MiniTimerSolid:           "Solid",
-	MiniTimerAcrylic:         "Acrylic",
-	MiniTimerBackgroundNA:    "Unavailable",
-	MiniTimerOn:              "On",
-	MiniTimerOff:             "Off",
-	MiniTimerAutomatic:       "Automatic",
-	MiniTimerPrimaryOnly:     "Primary only",
-	MiniTimerFollowTUI:       "Follow TUI",
-	MiniTimerHint:            "[↑/↓] select  [Enter] change",
-	MiniTimerThemeHint:       "[←/→] preview  [Enter] apply",
-	MiniTimerApplyHint:       "[Enter] apply",
-	MiniTimerUnsupported:     "Mini timer settings require a newer daemon",
-	SettingsTitle:            "Settings",
-	SettingsSectionTitle:     "Settings / %s",
-	SettingsGeneral:          "GENERAL",
-	SettingsAppearance:       "APPEARANCE",
-	SettingsAlerts:           "ALERTS",
-	SettingsTaskbar:          "TASKBAR",
-	SettingsTheme:            "Theme",
-	SettingsBackdrop:         "Background",
-	SettingsReadable:         "Readable bands",
-	SettingsQuickCountdown:   "Quick countdown",
-	SettingsOpenTUI:          "Open TUI",
-	SettingsBackground:       "Run in background",
-	SettingsOpenTUINote:      "tuicktack 5m opens the TUI",
-	SettingsBackgroundNote:   "tuicktack 5m runs in the background",
-	SettingsHint:             "[↑/↓] Move  [←/→] Change  [Enter] Select",
-	SettingsCloseHint:        "[Esc] Close",
-	SettingsUnavailable:      "Unavailable",
-	SettingsUnsupported:      "Requires a newer daemon",
+	TrayReady:                   "Tuick-Tack · ready",
+	TrayHoverReady:              "Ready",
+	TrayHoverDone:               "Done!",
+	TrayHoverLeft:               "%s left",
+	TrayHoverPaused:             "Paused",
+	TrayHoverRunning:            "Running",
+	TrayHoverFinished:           "Finished",
+	TrayHoverStatusLine:         "%s · %s",
+	TrayHoverTotal:              "%s total",
+	TrayHoverEnds:               "%s · Ends at %s",
+	TrayHoverCompleted:          "%s completed",
+	TrayRunning:                 "Tuick-Tack · %s remaining",
+	TrayPaused:                  "Tuick-Tack · %s paused",
+	TrayFinished:                "Tuick-Tack · time's up!",
+	TrayDismiss:                 "Dismiss",
+	TrayRemainingStatus:         "%s remaining",
+	TrayPausedStatus:            "%s paused",
+	TrayNamedStatus:             "%s · %s",
+	TrayRunningTooltip:          "Tuick-Tack · %s remaining (%s)",
+	TrayPausedTooltip:           "Tuick-Tack · %s paused (%s)",
+	TrayOpen:                    "Open Tuick-Tack",
+	TrayOpenTooltip:             "Open the terminal UI",
+	TrayStart:                   "Start",
+	TrayStartTooltip:            "Start a preset",
+	TrayStartPreset:             "Start %s",
+	TrayCustom:                  "Custom…",
+	TrayCustomTooltip:           "Type a duration in the TUI",
+	TrayPause:                   "Pause",
+	TrayResume:                  "Resume",
+	TrayPauseTooltip:            "Pause the countdown",
+	TrayStop:                    "Stop",
+	TrayStopTooltip:             "Stop the countdown",
+	TraySound:                   "Sound",
+	TraySoundTooltip:            "Play the selected sound at zero",
+	TraySoundSettings:           "Sound settings",
+	TraySoundSettingsTooltip:    "Choose the completion sound",
+	TraySoundPresetTooltip:      "Use %s at zero",
+	TraySoundPreview:            "Preview",
+	TraySoundPreviewTooltip:     "Play the selected sound",
+	TrayVolume:                  "Volume",
+	TrayVolumeTooltip:           "Completion sound volume",
+	TrayVolumeValue:             "Volume %d%%",
+	TrayVolumeLevel:             "%d%%",
+	TrayVolumeDown:              "-5%",
+	TrayVolumeDownTooltip:       "Lower the volume by 5%",
+	TrayVolumeUp:                "+5%",
+	TrayVolumeUpTooltip:         "Raise the volume by 5%",
+	TrayStartup:                 "Start with Windows",
+	TrayStartupTooltip:          "Launch the daemon at sign-in",
+	MiniTimerHide:               "Hide mini timer",
+	MiniTimerTitle:              "Mini timer",
+	MiniTimerEnabled:            "Enabled",
+	MiniTimerDisplay:            "Display",
+	MiniTimerFullscreen:         "Show over fullscreen",
+	MiniTimerTheme:              "Theme",
+	MiniTimerBackground:         "Background",
+	MiniTimerSolid:              "Solid",
+	MiniTimerAcrylic:            "Acrylic",
+	MiniTimerBackgroundNA:       "Unavailable",
+	MiniTimerOn:                 "On",
+	MiniTimerOff:                "Off",
+	MiniTimerAutomatic:          "Automatic",
+	MiniTimerPrimaryOnly:        "Primary only",
+	MiniTimerFollowTUI:          "Follow TUI",
+	MiniTimerHint:               "[↑/↓] select  [Enter] change",
+	MiniTimerThemeHint:          "[←/→] preview  [Enter] apply",
+	MiniTimerApplyHint:          "[Enter] apply",
+	MiniTimerUnsupported:        "Mini timer settings require a newer daemon",
+	SettingsTitle:               "Settings",
+	SettingsSectionTitle:        "Settings / %s",
+	SettingsGeneral:             "GENERAL",
+	SettingsAppearance:          "APPEARANCE",
+	SettingsAlerts:              "ALERTS",
+	SettingsTaskbar:             "TASKBAR",
+	SettingsTrayTooltip:         "Tray tooltip",
+	SettingsTrayTooltipNone:     "None",
+	SettingsTrayTooltipCompact:  "Compact",
+	SettingsTrayTooltipDetailed: "Detailed",
+	SettingsTrayTooltipNote:     "None uses the Windows tooltip.",
+	SettingsTheme:               "Theme",
+	SettingsBackdrop:            "Background",
+	SettingsReadable:            "Readable bands",
+	SettingsQuickCountdown:      "Quick countdown",
+	SettingsOpenTUI:             "Open TUI",
+	SettingsBackground:          "Run in background",
+	SettingsOpenTUINote:         "tuicktack 5m opens the TUI",
+	SettingsBackgroundNote:      "tuicktack 5m runs in the background",
+	SettingsHint:                "[↑/↓] Move  [←/→] Change  [Enter] Select",
+	SettingsCloseHint:           "[Esc] Close",
+	SettingsUnavailable:         "Unavailable",
+	SettingsUnsupported:         "Requires a newer daemon",
 
 	SettingsStartupNote:             "Starts in the tray when you sign in",
 	SettingsStartupFailed:           "Could not change Start with Windows",

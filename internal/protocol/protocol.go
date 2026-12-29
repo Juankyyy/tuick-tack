@@ -58,6 +58,7 @@ const (
 	// started countdown: open the TUI or stay in the background. Additive: the
 	// hello's config carries the mode pointer only when supported.
 	TypeSetQuickCountdown          = "set_quick_countdown"
+	TypeSetTrayTooltip             = "set_tray_tooltip"
 	TypeSetReduceMotion            = "set_reduce_motion"
 	TypeSetCompletionNotifications = "set_completion_notifications"
 	TypeSetStartup                 = "set_startup"
@@ -162,6 +163,7 @@ type ConfigPayload struct {
 	Background              string                    `json:"background"`
 	ReadableText            *bool                     `json:"readable_text,omitempty"`
 	QuickCountdown          *string                   `json:"quick_countdown,omitempty"`
+	TrayTooltip             *string                   `json:"tray_tooltip,omitempty"`
 	ReduceMotion            *bool                     `json:"reduce_motion,omitempty"`
 	CompletionNotifications *bool                     `json:"completion_notifications,omitempty"`
 	Sound                   bool                      `json:"sound"`
@@ -490,6 +492,7 @@ func NewConfigPayload(c config.Config) ConfigPayload {
 		settings := c.MiniTimerSettings()
 		p.MiniTimer = &settings
 		p.CompletionNotifications = &c.CompletionNotifications
+		p.TrayTooltip = &c.TrayTooltip
 	}
 	return p
 }
@@ -695,6 +698,11 @@ func (m ClientMessage) Validate() *ErrorMessage {
 		}
 		if p.Background != nil && !config.ValidMiniTimerBackground(*p.Background) {
 			return invalid(CodeInvalidBackground, fmt.Sprintf("unknown mini timer background %q", *p.Background))
+		}
+		return nil
+	case TypeSetTrayTooltip:
+		if !config.ValidTrayTooltip(m.Name) {
+			return invalid(CodeInvalidCommand, fmt.Sprintf("unknown tray tooltip style %q", m.Name))
 		}
 		return nil
 	case TypeSetQuickCountdown:

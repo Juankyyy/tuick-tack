@@ -15,9 +15,13 @@ import (
 	"tuick-tack/internal/tui/copy"
 )
 
+// The Windows leaf can replace the compact tray's tooltip after onReady.
+var newCompactTooltip func(Actions, *log.Logger) func(engine.State)
+
 // Tray is the single notification-area or menu-bar controller.
 type Tray struct {
 	actions Actions
+	logger  *log.Logger
 
 	mu            sync.Mutex
 	ready         bool
@@ -38,12 +42,13 @@ type Tray struct {
 	startup       *systray.MenuItem
 	children      []*systray.MenuItem
 
-	iconStatus  engine.Status
-	finished    finishedIconWindow
-	lastPresets []config.Preset
-	soundOn     bool
-	startupOn   bool
-	haveChecks  bool
+	iconStatus     engine.Status
+	finished       finishedIconWindow
+	lastPresets    []config.Preset
+	refreshTooltip func(engine.State)
+	soundOn        bool
+	startupOn      bool
+	haveChecks     bool
 
 	soundNameOn     string
 	volumeOn        int
@@ -58,8 +63,8 @@ type Tray struct {
 }
 
 // New returns a tray bound to actions.
-func New(actions Actions) *Tray {
-	return &Tray{actions: actions, iconStatus: engine.Idle}
+func New(actions Actions, logger *log.Logger) *Tray {
+	return &Tray{actions: actions, logger: logger, iconStatus: engine.Idle}
 }
 
 // Run blocks on the systray event loop. Call it from the main goroutine.
@@ -80,6 +85,9 @@ func (t *Tray) onReady() {
 	}
 	initTray(t.actions)
 	systray.SetIcon(iconFor(engine.Idle))
+	if newCompactTooltip != nil {
+		t.refreshTooltip = newCompactTooltip(t.actions, t.logger)
+	}
 
 	if !compactTrayMenu {
 		t.status = systray.AddMenuItem(copy.T(copy.TrayReady), copy.T(copy.TrayCurrentTooltip))
@@ -175,9 +183,10 @@ func (t *Tray) Refresh() {
 		defer t.mu.Unlock()
 		if t.ready {
 			st := t.actions.Snapshot()
-			_, tooltip := statusText(st)
-			systray.SetTooltip(tooltip)
 			t.updateIconLocked(st)
+			if t.refreshTooltip != nil {
+				t.refreshTooltip(st)
+			}
 		}
 		return
 	}

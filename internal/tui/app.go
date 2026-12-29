@@ -205,6 +205,7 @@ type Model struct {
 	miniTimerSupported               bool
 	miniTimerBackgroundSupported     bool
 	quickCountdownSupported          bool
+	trayTooltipSupported             bool
 	reduceMotionSupported            bool
 	completionNotificationsSupported bool
 	startup                          *bool
@@ -685,6 +686,11 @@ func (m *Model) applyConfig(cfg protocol.ConfigMessage) {
 	m.backgroundSupported = supported
 	m.readableSupported = readableSupported
 	m.quickCountdownSupported = quickCountdownSupported
+	m.trayTooltipSupported = platformMiniTimer && cfg.TrayTooltip != nil && config.ValidTrayTooltip(*cfg.TrayTooltip)
+	c.TrayTooltip = config.TrayTooltipNone
+	if m.trayTooltipSupported {
+		c.TrayTooltip = *cfg.TrayTooltip
+	}
 	m.reduceMotionSupported = cfg.ReduceMotion != nil
 	m.completionNotificationsSupported = cfg.CompletionNotifications != nil
 	if cfg.ReduceMotion != nil {

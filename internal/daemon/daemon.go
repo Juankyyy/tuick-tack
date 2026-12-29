@@ -205,7 +205,7 @@ func Run() int {
 	if err := d.sound.Prepare(cfg.SoundName, cfg.Volume); err != nil {
 		logger.Printf("prepare sound: %v", err)
 	}
-	d.tray = tray.New(d)
+	d.tray = tray.New(d, logger)
 
 	server := ipc.NewServer(pipe, buildinfo.Version, d)
 	d.server = server
@@ -678,6 +678,8 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 		}
 	case protocol.TypeSetQuickCountdown:
 		d.setQuickCountdown(c, msg.Name)
+	case protocol.TypeSetTrayTooltip:
+		d.setTrayTooltip(c, msg.Name)
 	case protocol.TypeSetReduceMotion, protocol.TypeSetCompletionNotifications:
 		if msg.Enabled != nil {
 			d.setPresentationPreference(c, msg.Type, *msg.Enabled)

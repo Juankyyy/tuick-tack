@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,6 +36,18 @@ func TestDefault(t *testing.T) {
 	}
 	if c.QuickCountdown != DefaultQuickCountdown || DefaultQuickCountdown != QuickCountdownOpenTUI {
 		t.Fatalf("quick countdown default = %q, want %q", c.QuickCountdown, DefaultQuickCountdown)
+	}
+}
+
+func TestMigrateV14KeepsNativeTrayTooltip(t *testing.T) {
+	c := Default()
+	c.Version = 14
+	c.TrayTooltip = ""
+	c.MiniTimerBackground = MiniTimerBackgroundAcrylic
+	got, changed := Migrate(c)
+	if !changed || got.Version != Version || got.TrayTooltip != TrayTooltipNone ||
+		got.MiniTimerBackground != MiniTimerBackgroundAcrylic {
+		t.Fatalf("migrated config = %+v, changed = %v", got, changed)
 	}
 }
 
@@ -256,7 +269,7 @@ func TestLoadMigratesV1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `"version": 14`) ||
+	if !strings.Contains(string(data), fmt.Sprintf(`"version": %d`, Version)) ||
 		!strings.Contains(string(data), `"background": "aurora"`) ||
 		!strings.Contains(string(data), `"readable_text": true`) ||
 		!strings.Contains(string(data), `"quick_countdown": "open_tui"`) ||
@@ -265,7 +278,7 @@ func TestLoadMigratesV1(t *testing.T) {
 		!strings.Contains(string(data), `"mini_timer": true`) ||
 		!strings.Contains(string(data), `"mini_timer_background": "solid"`) ||
 		!strings.Contains(string(data), `"sound_name": "digital"`) {
-		t.Fatalf("migrated file not written as v14: %s", data)
+		t.Fatalf("migrated file not written as v%d: %s", Version, data)
 	}
 }
 
@@ -457,7 +470,7 @@ func TestLoadMigratesV11DropsWindowPlacement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `"version": 14`) || strings.Contains(string(data), `"window_`) {
+	if !strings.Contains(string(data), fmt.Sprintf(`"version": %d`, Version)) || strings.Contains(string(data), `"window_`) {
 		t.Fatalf("migrated file should drop legacy window fields: %s", data)
 	}
 }

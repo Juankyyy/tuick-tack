@@ -203,6 +203,11 @@ icon tooltip also shows the countdown status. The controls depend on the countdo
 **Quit** are always available. Use **Settings** in the TUI for sound, volume, startup and
 Mini timer, and press `u` to check for updates.
 
+Under **Settings → Taskbar → Tray tooltip**, choose **None** for the short Windows tooltip
+(the default), **Compact** for the time and status in one line, or **Detailed** for a larger
+clock, progress bar, total duration and estimated end time. The end time appears only
+while the countdown is running. Your choice is saved and applies without restarting.
+
 The tray owns the timer. Closing the TUI leaves the countdown and the selected sound alive,
 and **Quit** stops everything and closes any open TUI. A daemon restart loses the active
 countdown; persistence is future work. On Windows, 30 seconds after a countdown reaches zero,

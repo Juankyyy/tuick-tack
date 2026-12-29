@@ -3,10 +3,27 @@ package daemon
 import (
 	"errors"
 
+	"tuick-tack/internal/config"
 	"tuick-tack/internal/ipc"
 	"tuick-tack/internal/protocol"
 	"tuick-tack/internal/tui/copy"
 )
+
+func (d *Daemon) setTrayTooltip(c *ipc.Session, style string) {
+	if !supportsWindowsSettings || !config.ValidTrayTooltip(style) {
+		if c != nil {
+			c.Send(protocol.NewError(protocol.CodeInvalidCommand, "unsupported tray tooltip style"))
+		}
+		return
+	}
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
+	cfg := d.Config()
+	if cfg.TrayTooltip != style {
+		cfg.TrayTooltip = style
+		d.commitConfig(c, cfg)
+	}
+}
 
 // The Windows leaf supplies the native completion notifier.
 var nativeCompletionNotifier func(pipe, label string, focusKnown bool) error

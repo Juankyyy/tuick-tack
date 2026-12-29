@@ -23,6 +23,7 @@ const (
 	settingSound
 	settingCompletionNotifications
 	settingMiniTimer
+	settingTrayTooltip
 )
 
 type advancedSetting int
@@ -44,6 +45,16 @@ var settingsRows = [...]struct {
 	{copy.SettingsAlerts, copy.SoundTitle},
 	{"", copy.SettingsCompletionNotifications},
 	{copy.SettingsTaskbar, copy.MiniTimerTitle},
+	{"", copy.SettingsTrayTooltip},
+}
+
+var trayTooltipOptions = [...]struct {
+	style string
+	label copy.Key
+}{
+	{config.TrayTooltipNone, copy.SettingsTrayTooltipNone},
+	{config.TrayTooltipCompact, copy.SettingsTrayTooltipCompact},
+	{config.TrayTooltipDetailed, copy.SettingsTrayTooltipDetailed},
 }
 
 var advancedRows = [...]copy.Key{
@@ -83,7 +94,7 @@ func (m *Model) sendFocus() tea.Cmd {
 
 func settingOnPlatform(row setting) bool {
 	switch row {
-	case settingStartup, settingCompletionNotifications, settingMiniTimer:
+	case settingStartup, settingCompletionNotifications, settingMiniTimer, settingTrayTooltip:
 		return platformMiniTimer
 	}
 	return true
@@ -169,7 +180,7 @@ func (m *Model) handleSettingsAdvancedKey(key tea.Key) tea.Cmd {
 func (m *Model) settingUnavailable(row setting) copy.Key {
 	switch row {
 	case settingQuickCountdown, settingStartup, settingTheme, settingSound,
-		settingCompletionNotifications, settingMiniTimer:
+		settingCompletionNotifications, settingMiniTimer, settingTrayTooltip:
 		if !m.connected {
 			return copy.ErrorOffline
 		}
@@ -189,6 +200,10 @@ func (m *Model) settingUnavailable(row setting) copy.Key {
 		}
 	case settingMiniTimer:
 		if !m.miniTimerSupported {
+			return copy.SettingsUnsupported
+		}
+	case settingTrayTooltip:
+		if !m.trayTooltipSupported {
 			return copy.SettingsUnsupported
 		}
 	}
@@ -236,8 +251,20 @@ func (m *Model) changeSetting(delta int, openPanel bool) tea.Cmd {
 		if openPanel {
 			m.openMiniTimer()
 		}
+	case settingTrayTooltip:
+		index := (m.trayTooltipIndex() + delta + len(trayTooltipOptions)) % len(trayTooltipOptions)
+		return m.send(protocol.ClientMessage{Type: protocol.TypeSetTrayTooltip, Name: trayTooltipOptions[index].style})
 	}
 	return nil
+}
+
+func (m *Model) trayTooltipIndex() int {
+	for i, option := range trayTooltipOptions {
+		if option.style == m.cfg.TrayTooltip {
+			return i
+		}
+	}
+	return 0
 }
 
 func (m *Model) advancedSettingUnavailable(row advancedSetting) copy.Key {
@@ -487,6 +514,8 @@ func (m *Model) settingValue(row setting) string {
 		return settingOnOff(m.cfg.CompletionNotifications)
 	case settingMiniTimer:
 		return settingOnOff(m.cfg.MiniTimer) + " ›"
+	case settingTrayTooltip:
+		return copy.T(trayTooltipOptions[m.trayTooltipIndex()].label)
 	}
 	return ""
 }
@@ -512,6 +541,8 @@ func (m *Model) settingsNote() string {
 		return copy.T(copy.SettingsStartupNote)
 	case settingCompletionNotifications:
 		return copy.T(copy.SettingsCompletionNote)
+	case settingTrayTooltip:
+		return copy.T(copy.SettingsTrayTooltipNote)
 	}
 	return ""
 }
