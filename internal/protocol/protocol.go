@@ -176,6 +176,7 @@ type MiniTimerPatch struct {
 	PrimaryOnly     *bool   `json:"primary_only,omitempty"`
 	AllowFullscreen *bool   `json:"allow_fullscreen,omitempty"`
 	Theme           *string `json:"theme,omitempty"`
+	Background      *string `json:"background,omitempty"`
 }
 
 // ServerMessage is implemented by every daemon-to-client message.
@@ -686,11 +687,14 @@ func (m ClientMessage) Validate() *ErrorMessage {
 		return nil
 	case TypeSetMiniTimer:
 		p := m.MiniTimer
-		if p == nil || (p.Enabled == nil && p.PrimaryOnly == nil && p.AllowFullscreen == nil && p.Theme == nil) {
+		if p == nil || (p.Enabled == nil && p.PrimaryOnly == nil && p.AllowFullscreen == nil && p.Theme == nil && p.Background == nil) {
 			return invalid(CodeInvalidCommand, "set_mini_timer requires at least one setting")
 		}
 		if p.Theme != nil && *p.Theme != "" && !config.ValidTheme(*p.Theme) {
 			return invalid(CodeInvalidTheme, fmt.Sprintf("unknown mini timer theme %q", *p.Theme))
+		}
+		if p.Background != nil && !config.ValidMiniTimerBackground(*p.Background) {
+			return invalid(CodeInvalidBackground, fmt.Sprintf("unknown mini timer background %q", *p.Background))
 		}
 		return nil
 	case TypeSetQuickCountdown:

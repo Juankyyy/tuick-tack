@@ -170,8 +170,9 @@ func TestSetMiniTimerPersists(t *testing.T) {
 		t.Fatal("mini timer should start enabled")
 	}
 	fullscreen, primaryOnly, theme := true, true, config.ThemeNord
+	background := config.MiniTimerBackgroundAcrylic
 	d.setMiniTimer(nil, protocol.MiniTimerPatch{
-		PrimaryOnly: &primaryOnly, AllowFullscreen: &fullscreen, Theme: &theme,
+		PrimaryOnly: &primaryOnly, AllowFullscreen: &fullscreen, Theme: &theme, Background: &background,
 	})
 	d.SetMiniTimer(false)
 	if d.MiniTimerEnabled() {
@@ -181,7 +182,7 @@ func TestSetMiniTimerPersists(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if want := (config.MiniTimerSettings{PrimaryOnly: true, AllowFullscreen: true, Theme: theme}); loaded.MiniTimerSettings() != want {
+	if want := (config.MiniTimerSettings{PrimaryOnly: true, AllowFullscreen: true, Theme: theme, Background: background}); loaded.MiniTimerSettings() != want {
 		t.Fatalf("saved settings = %+v, want %+v", loaded.MiniTimerSettings(), want)
 	}
 
@@ -202,7 +203,7 @@ func TestSetMiniTimerPersists(t *testing.T) {
 	follow := ""
 	d.setMiniTimer(nil, protocol.MiniTimerPatch{Theme: &follow})
 	if got := d.Config(); got.MiniTimer || !got.MiniTimerFullscreen ||
-		!got.MiniTimerPrimaryOnly || got.MiniTimerTheme != "" || got.Theme != cfg.Theme {
+		!got.MiniTimerPrimaryOnly || got.MiniTimerTheme != "" || got.Theme != cfg.Theme || got.MiniTimerBackground != background {
 		t.Fatalf("switching the widget theme changed other settings: %+v", got)
 	}
 	before := d.Config().MiniTimerSettings()

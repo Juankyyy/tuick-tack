@@ -17,7 +17,9 @@ import (
 	"golang.org/x/sys/windows"
 
 	"tuick-tack/internal/buildinfo"
+	"tuick-tack/internal/config"
 	"tuick-tack/internal/engine"
+	"tuick-tack/internal/tui/canvas"
 	"tuick-tack/internal/tui/copy"
 	"tuick-tack/internal/tui/theme"
 )
@@ -35,6 +37,7 @@ const (
 	wmDisplayChange = 0x007E
 	wmSettingChange = 0x001A
 	wmDPIChanged    = 0x02E0
+	wmDWMChanged    = 0x031E // WM_DWMCOMPOSITIONCHANGED
 	wmNull          = 0x0000
 
 	wsPopup        = 0x80000000
@@ -189,6 +192,8 @@ type Widget struct {
 	animations     bool
 	alpha          uint8
 	alphaSet       bool
+	acrylic        bool
+	acrylicTried   bool
 	hover          bool
 	hoverFade      fadeState
 	placed         rect // widget bounds used for the last placement
@@ -204,11 +209,12 @@ type Widget struct {
 	envAt          time.Time
 
 	// Off-screen frame reused between paints; see frameDC/releaseFrame.
-	memDC  windows.Handle
-	memBMP windows.Handle
-	memOld windows.Handle
-	memW   int
-	memH   int
+	memDC     windows.Handle
+	memBMP    windows.Handle
+	memOld    windows.Handle
+	memW      int
+	memH      int
+	memPixels []uint32 // only set for the premultiplied acrylic frame
 }
 
 type point struct {
@@ -469,10 +475,11 @@ func (w *Widget) wndProc(hwnd windows.Handle, message uint32, wParam, lParam uin
 		// The next tick reconciles the layout without re-entering placement.
 		w.haveLayout = false
 		return 0
-	case wmDisplayChange, wmSettingChange:
+	case wmDisplayChange, wmSettingChange, wmDWMChanged:
 		if message == wmSettingChange {
 			w.refreshAnimations()
 		}
+		w.acrylicTried = false
 		w.envAt = time.Time{}
 		w.haveLayout = false
 		w.tick()
@@ -531,6 +538,11 @@ func (w *Widget) tick() {
 		return
 	}
 
+	wasAcrylic := w.acrylic
+	w.syncAcrylic(settings.Background == config.MiniTimerBackgroundAcrylic)
+	if w.acrylic != wasAcrylic {
+		w.haveLayout = false
+	}
 	if switching {
 		// Move the hidden window into the target DPI context before measuring.
 		procSetWindowPos.Call(uintptr(w.hwnd), 0,
@@ -697,17 +709,29 @@ func (w *Widget) shape(layout Layout) {
 	if w.hwnd == 0 {
 		return
 	}
+	if w.acrylic {
+		if w.setRegion(acrylicWindowRegion(layout)) {
+			return
+		}
+		w.disableAcrylic()
+	}
 	radius := uintptr(2 * cornerRadius(layout.Cell))
 	rgn, _, _ := procCreateRoundRectRgn.Call(
 		0, 0, uintptr(layout.Width), uintptr(layout.Height), radius, radius)
-	if rgn == 0 {
+	if !w.setRegion(rgn) {
 		procSetWindowRgn.Call(uintptr(w.hwnd), 0, 1)
-		return
+	}
+}
+
+func (w *Widget) setRegion(rgn uintptr) bool {
+	if rgn == 0 {
+		return false
 	}
 	if ok, _, _ := procSetWindowRgn.Call(uintptr(w.hwnd), rgn, 1); ok == 0 {
 		procDeleteObject.Call(rgn)
-		procSetWindowRgn.Call(uintptr(w.hwnd), 0, 1)
+		return false
 	}
+	return true
 }
 
 // raise re-asserts the topmost position without moving or resizing. The shell
@@ -831,6 +855,7 @@ func (w *Widget) hideWindow() {
 	}
 	procShowWindow.Call(uintptr(w.hwnd), swHide)
 	w.visible = false
+	w.acrylicTried = false
 	w.hover = false
 	w.hoverFade.snap(0)
 }
@@ -985,6 +1010,14 @@ func (w *Widget) paint(hdc windows.Handle) {
 		panel = theme.Lerp(panel, pal.Danger, 0.45*glow)
 		border = theme.Lerp(border, pal.Warn, glow)
 	}
+	if w.acrylic {
+		acrylicBorder := theme.Lerp(border, pal.Accent, 0.30*clamp01(w.hoverFade.value))
+		if w.paintAcrylic(hdc, l, grid, acrylicBorder) {
+			return
+		}
+		w.disableAcrylic()
+		w.shape(l)
+	}
 	panel, border = hoverFrame(panel, border, pal.Accent, w.hoverFade.value)
 
 	// Paint the whole frame off-screen and present it with one BitBlt: drawing
@@ -1013,19 +1046,9 @@ func (w *Widget) paint(hdc windows.Handle) {
 	procSetDCBrushColor.Call(uintptr(target), colorRef(panel))
 	procRoundRect.Call(uintptr(target), 1, 1, uintptr(l.Width-1), uintptr(l.Height-1), inner, inner)
 
-	x0, y0 := l.ContentX(), l.ContentY()
-	for y := 0; y < grid.H; y++ {
-		for x := 0; x < grid.W; x++ {
-			cell := grid.At(x, y)
-			px, py := x0+x*l.Cell, y0+y*l.Cell
-			if cell.HasBG {
-				fillRect(target, brush, px, py, l.Cell, l.Cell, cell.BG)
-			}
-			if cell.HasFG {
-				fillRect(target, brush, px, py, l.Cell, l.Cell, cell.FG)
-			}
-		}
-	}
+	paintWidgetPixels(l, grid, func(x, y, size int, ink color.RGBA) {
+		fillRect(target, brush, x, y, size, size, ink)
+	})
 
 	if target != hdc {
 		procGdiFlush.Call()
@@ -1035,6 +1058,23 @@ func (w *Widget) paint(hdc windows.Handle) {
 		if ok == 0 {
 			// The next paint falls back to drawing straight to the window.
 			w.releaseFrame()
+		}
+	}
+}
+
+// paintWidgetPixels sends the visible pixels to either native frame renderer.
+func paintWidgetPixels(l Layout, grid *canvas.Canvas, draw func(x, y, size int, ink color.RGBA)) {
+	x0, y0 := l.ContentX(), l.ContentY()
+	for y := 0; y < grid.H; y++ {
+		for x := 0; x < grid.W; x++ {
+			cell := grid.At(x, y)
+			px, py := x0+x*l.Cell, y0+y*l.Cell
+			switch {
+			case cell.HasFG:
+				draw(px, py, l.Cell, cell.FG)
+			case cell.HasBG:
+				draw(px, py, l.Cell, cell.BG)
+			}
 		}
 	}
 }
@@ -1055,7 +1095,13 @@ func (w *Widget) frameDC(hdc windows.Handle, width, height int) windows.Handle {
 	if mem == 0 {
 		return 0
 	}
-	bmp, _, _ := procCreateCompatibleBitmap.Call(uintptr(hdc), uintptr(width), uintptr(height))
+	var bmp uintptr
+	var pixels []uint32
+	if w.acrylic {
+		bmp, pixels = createAcrylicBitmap(hdc, width, height)
+	} else {
+		bmp, _, _ = procCreateCompatibleBitmap.Call(uintptr(hdc), uintptr(width), uintptr(height))
+	}
 	if bmp == 0 {
 		procDeleteDC.Call(mem)
 		return 0
@@ -1071,6 +1117,7 @@ func (w *Widget) frameDC(hdc windows.Handle, width, height int) windows.Handle {
 	w.memBMP = windows.Handle(bmp)
 	w.memOld = windows.Handle(old)
 	w.memW, w.memH = width, height
+	w.memPixels = pixels
 	return w.memDC
 }
 
@@ -1088,6 +1135,7 @@ func (w *Widget) releaseFrame() {
 	}
 	w.memDC, w.memBMP, w.memOld = 0, 0, 0
 	w.memW, w.memH = 0, 0
+	w.memPixels = nil
 }
 
 func fillRect(hdc windows.Handle, brush uintptr, x, y, w, h int, c color.RGBA) {

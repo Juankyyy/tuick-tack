@@ -72,7 +72,7 @@ func TestMigrateV9AddsOpenTUIQuickCountdown(t *testing.T) {
 	if got.QuickCountdown != QuickCountdownOpenTUI {
 		t.Fatalf("v9 migration quick_countdown = %q, want %q", got.QuickCountdown, QuickCountdownOpenTUI)
 	}
-	if got.Theme != ThemeNord || got.Sound || got.MiniTimer || got.MiniTimerSettings() != (MiniTimerSettings{}) {
+	if got.Theme != ThemeNord || got.Sound || got.MiniTimer || got.MiniTimerSettings() != (MiniTimerSettings{Background: MiniTimerBackgroundSolid}) {
 		t.Fatalf("v9 migration changed existing settings: %+v", got)
 	}
 	if err := Validate(got); err != nil {
@@ -256,15 +256,16 @@ func TestLoadMigratesV1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `"version": 12`) ||
+	if !strings.Contains(string(data), `"version": 14`) ||
 		!strings.Contains(string(data), `"background": "aurora"`) ||
 		!strings.Contains(string(data), `"readable_text": true`) ||
 		!strings.Contains(string(data), `"quick_countdown": "open_tui"`) ||
 		!strings.Contains(string(data), `"reduce_motion": false`) ||
 		!strings.Contains(string(data), `"completion_notifications": false`) ||
 		!strings.Contains(string(data), `"mini_timer": true`) ||
+		!strings.Contains(string(data), `"mini_timer_background": "solid"`) ||
 		!strings.Contains(string(data), `"sound_name": "digital"`) {
-		t.Fatalf("migrated file not written as v12: %s", data)
+		t.Fatalf("migrated file not written as v14: %s", data)
 	}
 }
 
@@ -456,8 +457,8 @@ func TestLoadMigratesV11DropsWindowPlacement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `"version": 12`) || strings.Contains(string(data), `"window_`) {
-		t.Fatalf("v12 file should drop legacy window fields: %s", data)
+	if !strings.Contains(string(data), `"version": 14`) || strings.Contains(string(data), `"window_`) {
+		t.Fatalf("migrated file should drop legacy window fields: %s", data)
 	}
 }
 
@@ -472,6 +473,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	c.MiniTimerPrimaryOnly = true
 	c.MiniTimerFullscreen = true
 	c.MiniTimerTheme = ThemeNord
+	c.MiniTimerBackground = MiniTimerBackgroundAcrylic
 	c.Sound = false
 	c.SoundName = SoundMarimba
 	c.Volume = 35
@@ -507,8 +509,47 @@ func TestMigrateV8PreservesMiniTimerOff(t *testing.T) {
 	c.Version = 8
 	c.MiniTimer = false
 	got, changed := Migrate(c)
-	if !changed || got.Version != Version || got.MiniTimerSettings() != (MiniTimerSettings{}) {
+	if !changed || got.Version != Version || got.MiniTimerSettings() != (MiniTimerSettings{Background: MiniTimerBackgroundSolid}) {
 		t.Fatalf("v8 migration did not keep disabled with default options: %+v", got)
+	}
+}
+
+func TestMigrateV12KeepsMiniTimerSettings(t *testing.T) {
+	cfg := Default()
+	cfg.Version = 12
+	cfg.MiniTimerBackground = ""
+	cfg.MiniTimerTheme = ThemeNord
+	cfg.MiniTimer = false
+	cfg.MiniTimerFullscreen = true
+	cfg.MiniTimerPrimaryOnly = true
+	got, changed := Migrate(cfg)
+	cfg.Version = Version
+	cfg.MiniTimerBackground = MiniTimerBackgroundSolid
+	if !changed || got.Version != Version || got.MiniTimerSettings() != cfg.MiniTimerSettings() {
+		t.Fatalf("v12 migration lost mini timer preferences: %+v", got)
+	}
+}
+
+func TestMigrateV13MiniTimerBackground(t *testing.T) {
+	tests := []struct{ before, after string }{
+		{MiniTimerBackgroundSolid, MiniTimerBackgroundSolid},
+		{MiniTimerBackgroundAcrylic, MiniTimerBackgroundAcrylic},
+		{"tinted_acrylic", MiniTimerBackgroundAcrylic},
+	}
+	for _, tt := range tests {
+		t.Run(tt.before, func(t *testing.T) {
+			cfg := Default()
+			cfg.Version = 13
+			cfg.MiniTimerBackground = tt.before
+			cfg.MiniTimerTheme = ThemeNord
+			got, changed := Migrate(cfg)
+			if !changed || got.Version != Version || got.MiniTimerBackground != tt.after || got.MiniTimerTheme != cfg.MiniTimerTheme {
+				t.Fatalf("unexpected migration: %+v", got)
+			}
+			if err := Validate(got); err != nil {
+				t.Fatalf("migrated config is invalid: %v", err)
+			}
+		})
 	}
 }
 

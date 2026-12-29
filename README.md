@@ -226,6 +226,11 @@ Open **Settings → Mini timer** (or press `w`). These preferences are saved by 
 - **Show over fullscreen** is off by default. Turning it on lets the widget try to stay on
   top in borderless fullscreen; Windows may prevent it in exclusive fullscreen. A normal
   maximized window leaves the widget where it is if the taskbar is still available.
+- **Background** defaults to **Solid**. Choose **Acrylic** for a rounded, neutral Windows
+  backdrop. The clock, progress bar and border still use the selected theme; hovering
+  highlights only the border. Acrylic requires Windows 11 22H2 or later and Windows
+  transparency effects. Windows 10 and high contrast use a solid background. The blur
+  is visible on the widget.
 - **Theme** defaults to **Follow TUI**. Use `←` / `→` on that row to see the theme on a
   sample countdown with the widget's proportions, then press `Enter` to apply it.
 
@@ -263,7 +268,7 @@ see `SPEC.md` §8.
 
 ```json
 {
-  "version": 12,
+  "version": 14,
   "theme": "catppuccin",
   "background": "aurora",
   "readable_text": true,
@@ -271,6 +276,7 @@ see `SPEC.md` §8.
   "reduce_motion": false,
   "completion_notifications": false,
   "mini_timer": true,
+  "mini_timer_background": "solid",
   "sound": true,
   "sound_name": "digital",
   "volume": 80,
@@ -283,7 +289,7 @@ see `SPEC.md` §8.
 ```
 
 The daemon is the only writer and writes atomically. A corrupt config is backed up as
-`config.bad-<timestamp>.json` and replaced with defaults. Older configs are migrated to version 12:
+`config.bad-<timestamp>.json` and replaced with defaults. Older configs are migrated to version 14:
 version 1 gets Digital at 80%; versions 2 and 3 keep their sound and volume; versions 1–4
 start with the original Aurora background; versions 1–5 enable `readable_text`; versions 1–6
 enable the mini timer. The original themes migrate to the library: Midnight becomes Catppuccin,
@@ -293,7 +299,9 @@ Ember becomes Ristretto and Mono becomes Vantablack. Version 9 preserves the exi
 adds `quick_countdown` (`open_tui` by default, or `background` for terminal duration commands).
 Version 11 adds `reduce_motion` and `completion_notifications`, both off by default.
 Version 12 drops the old terminal size and position fields. The terminal decides where and
-at what size it opens, and the TUI adapts when you resize it.
+at what size it opens, and the TUI adapts when you resize it. Version 13 adds
+`mini_timer_background`, preserving the original `solid` background by default. Version 14
+migrates old `tinted_acrylic` preferences to `acrylic`.
 
 `readable_text` defaults to `true` and controls the black reading bands used by `none`; `n`
 toggles it. `quick_countdown` defaults to `open_tui` and is changed only through the daemon's

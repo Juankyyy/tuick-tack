@@ -367,6 +367,9 @@ func (d *Daemon) setMiniTimer(c *ipc.Session, patch protocol.MiniTimerPatch) {
 	if patch.Theme != nil {
 		settings.Theme = *patch.Theme
 	}
+	if patch.Background != nil {
+		settings.Background = *patch.Background
+	}
 	if cfg.MiniTimerSettings() == settings {
 		return
 	}

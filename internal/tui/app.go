@@ -203,6 +203,7 @@ type Model struct {
 	// so set_readable_text is safe to send.
 	readableSupported                bool
 	miniTimerSupported               bool
+	miniTimerBackgroundSupported     bool
 	quickCountdownSupported          bool
 	reduceMotionSupported            bool
 	completionNotificationsSupported bool
@@ -693,8 +694,10 @@ func (m *Model) applyConfig(cfg protocol.ConfigMessage) {
 		c.CompletionNotifications = *cfg.CompletionNotifications
 	}
 	m.miniTimerSupported = platformMiniTimer && cfg.MiniTimer != nil
+	m.miniTimerBackgroundSupported = false
 	if m.miniTimerSupported {
 		c.SetMiniTimerSettings(*cfg.MiniTimer)
+		m.miniTimerBackgroundSupported = cfg.MiniTimer.Background != "" && config.ValidMiniTimerBackground(c.MiniTimerBackground)
 	}
 	m.cfg = c
 	if c.ReduceMotion {

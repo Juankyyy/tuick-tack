@@ -18,7 +18,7 @@ import (
 
 const (
 	// Version is the schema version understood by this build.
-	Version = 12
+	Version = 14
 	// MaxPresets is the maximum number of stored presets.
 	MaxPresets = 16
 	// MinSeconds and MaxSeconds bound a preset or countdown.
@@ -137,6 +137,21 @@ type Preset struct {
 	Seconds int    `json:"seconds"`
 }
 
+const (
+	MiniTimerBackgroundSolid        = "solid"
+	MiniTimerBackgroundAcrylic      = "acrylic"
+	legacyMiniTimerBackgroundTinted = "tinted_acrylic"
+)
+
+func ValidMiniTimerBackground(name string) bool {
+	switch name {
+	case MiniTimerBackgroundSolid, MiniTimerBackgroundAcrylic:
+		return true
+	default:
+		return false
+	}
+}
+
 // MiniTimerSettings holds the Windows overlay preferences. An empty Theme
 // follows the TUI theme; PrimaryOnly disables automatic monitor selection.
 type MiniTimerSettings struct {
@@ -144,6 +159,7 @@ type MiniTimerSettings struct {
 	PrimaryOnly     bool   `json:"primary_only"`
 	AllowFullscreen bool   `json:"allow_fullscreen"`
 	Theme           string `json:"theme"`
+	Background      string `json:"background"`
 }
 
 // Config is the on-disk configuration.
@@ -159,6 +175,7 @@ type Config struct {
 	MiniTimerPrimaryOnly    bool     `json:"mini_timer_primary_only,omitempty"`
 	MiniTimerFullscreen     bool     `json:"mini_timer_fullscreen,omitempty"`
 	MiniTimerTheme          string   `json:"mini_timer_theme,omitempty"`
+	MiniTimerBackground     string   `json:"mini_timer_background"`
 	Sound                   bool     `json:"sound"`
 	SoundName               string   `json:"sound_name"`
 	Volume                  int      `json:"volume"`
@@ -172,6 +189,7 @@ func (c Config) MiniTimerSettings() MiniTimerSettings {
 		PrimaryOnly:     c.MiniTimerPrimaryOnly,
 		AllowFullscreen: c.MiniTimerFullscreen,
 		Theme:           c.MiniTimerTheme,
+		Background:      c.MiniTimerBackground,
 	}
 }
 
@@ -181,20 +199,28 @@ func (c *Config) SetMiniTimerSettings(s MiniTimerSettings) {
 	c.MiniTimerPrimaryOnly = s.PrimaryOnly
 	c.MiniTimerFullscreen = s.AllowFullscreen
 	c.MiniTimerTheme = s.Theme
+	c.MiniTimerBackground = s.Background
+	switch c.MiniTimerBackground {
+	case "": // Older daemons do not include a background in the settings payload.
+		c.MiniTimerBackground = MiniTimerBackgroundSolid
+	case legacyMiniTimerBackgroundTinted:
+		c.MiniTimerBackground = MiniTimerBackgroundAcrylic
+	}
 }
 
 // Default returns a fresh default configuration.
 func Default() Config {
 	return Config{
-		Version:        Version,
-		Theme:          DefaultTheme,
-		Background:     DefaultBackground,
-		ReadableText:   true,
-		QuickCountdown: DefaultQuickCountdown,
-		MiniTimer:      true,
-		Sound:          true,
-		SoundName:      DefaultSound,
-		Volume:         DefaultVolume,
+		Version:             Version,
+		Theme:               DefaultTheme,
+		Background:          DefaultBackground,
+		ReadableText:        true,
+		QuickCountdown:      DefaultQuickCountdown,
+		MiniTimer:           true,
+		MiniTimerBackground: MiniTimerBackgroundSolid,
+		Sound:               true,
+		SoundName:           DefaultSound,
+		Volume:              DefaultVolume,
 		Presets: []Preset{
 			{ID: "p5", Label: "5 min", Seconds: 300},
 			{ID: "p10", Label: "10 min", Seconds: 600},
@@ -311,7 +337,9 @@ func ValidPresetID(id string) bool {
 // notifications, both disabled by default to preserve the existing behavior.
 // Version 12 removes the remembered TUI window placement: older files may still
 // carry window_width, window_height and window_position, but the decoder
-// ignores them and the next save drops them.
+// ignores them and the next save drops them. Version 13 adds the mini timer
+// background, which defaults to the original solid panel. Version 14 maps
+// the retired tinted acrylic background to neutral acrylic.
 func Migrate(c Config) (Config, bool) {
 	if c.Version >= Version {
 		return c, false
@@ -349,6 +377,12 @@ func Migrate(c Config) (Config, bool) {
 		c.ReduceMotion = false
 		c.CompletionNotifications = false
 	}
+	if c.Version < 13 {
+		c.MiniTimerBackground = MiniTimerBackgroundSolid
+	}
+	if c.Version < 14 && c.MiniTimerBackground == legacyMiniTimerBackgroundTinted {
+		c.MiniTimerBackground = MiniTimerBackgroundAcrylic
+	}
 	c.Version = Version
 	return c, true
 }
@@ -363,6 +397,9 @@ func Validate(c Config) error {
 	}
 	if c.MiniTimerTheme != "" && !ValidTheme(c.MiniTimerTheme) {
 		return fmt.Errorf("unknown mini timer theme %q", c.MiniTimerTheme)
+	}
+	if !ValidMiniTimerBackground(c.MiniTimerBackground) {
+		return fmt.Errorf("unknown mini timer background %q", c.MiniTimerBackground)
 	}
 	if !ValidQuickCountdown(c.QuickCountdown) {
 		return fmt.Errorf("unknown quick countdown mode %q", c.QuickCountdown)
@@ -409,6 +446,9 @@ func Normalize(c Config) Config {
 	if c.QuickCountdown == "" {
 		// A hand-edited current file may omit the mode; keep its other settings.
 		c.QuickCountdown = DefaultQuickCountdown
+	}
+	if c.MiniTimerBackground == "" {
+		c.MiniTimerBackground = MiniTimerBackgroundSolid
 	}
 	for i := range c.Presets {
 		c.Presets[i].Label = strings.TrimSpace(c.Presets[i].Label)

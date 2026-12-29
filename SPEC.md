@@ -22,7 +22,7 @@ El countdown, el sonido y el icono siguen funcionando aunque se cierre la TUI. A
 
 El comando `tuicktack DURATION` (por ejemplo `tuicktack 5m`) arranca un countdown desde la terminal. Por defecto abre la TUI en la misma pestaña o enfoca la ya abierta; el ajuste **Settings → Quick countdown** (tecla `c`) puede cambiarlo a **Run in background**, que imprime la confirmación y deja el countdown en la bandeja. Ningún modo sustituye un countdown que ya esté corriendo o pausado.
 
-En Windows, el daemon también puede dibujar un **mini timer** sobre el hueco izquierdo de una barra de tareas: tiempo restante (o `DONE!`) y barra de progreso. Por defecto prefiere la pantalla principal y cambia a otra barra disponible si se tapa. **Settings → Mini timer** (o `w`) abre sus ajustes de pantalla, fullscreen y tema. Se oculta en idle, cuando la TUI tiene el foco o a los 10 s de terminar.
+En Windows, el daemon también puede dibujar un **mini timer** sobre el hueco izquierdo de una barra de tareas: tiempo restante (o `DONE!`) y barra de progreso. Por defecto prefiere la pantalla principal y cambia a otra barra disponible si se tapa. **Settings → Mini timer** (o `w`) abre sus ajustes de pantalla, fullscreen, fondo y tema. Se oculta en idle, cuando la TUI tiene el foco o a los 10 s de terminar.
 
 Windows es la única plataforma soportada y no cambia de comportamiento. El port macOS está congelado: comparte la base de código y conserva sus bridges (bandeja, IPC, sonido, autostart y actualización), documentados en §4, pero no se compila en CI, no se publica con las releases normales y no se amplía.
 
@@ -219,7 +219,7 @@ Cliente → daemon:
 | `set_startup` | `enabled` (`bool`); cambia el autostart de Windows |
 | `set_tui_focus` | `enabled` (`bool`, foco de la terminal) y `focus_seq` (secuencia creciente por conexión) |
 | `toggle_mini_timer` | `name` opcional (`primary_only` o `allow_fullscreen`); sin campo alterna Enabled; solo Windows |
-| `set_mini_timer` | `mini_timer` (objeto parcial: `enabled`, `primary_only`, `allow_fullscreen`, `theme`; solo Windows) |
+| `set_mini_timer` | `mini_timer` (objeto parcial: `enabled`, `primary_only`, `allow_fullscreen`, `theme`, `background`; solo Windows) |
 | `set_sound` | `enabled` |
 | `set_sound_name` | `sound_name` |
 | `set_volume` | `volume` |
@@ -252,7 +252,7 @@ Daemon → cliente:
 
 `notes` es el `body` de la release (Markdown UTF-8) recortado a 16 KiB. No es estado de la app: la TUI extrae su sección `What's new`, la limpia y la pinta en el diálogo; el daemon solo lo cachea y lo transporta.
 
-En Windows, `hello.config` y los broadcasts `config` incluyen el objeto opcional `mini_timer` (`enabled`, `primary_only`, `allow_fullscreen`, `theme`). Para cambiarlo, `set_mini_timer` actualiza solo los campos enviados; `theme` vacío vuelve a sincronizarlo con la TUI. El daemon publica los cambios, incluidos los del menú del widget. Sin ese objeto, la TUI no abre el panel y mantiene el atajo `toggle_mini_timer`. No sube `Protocol`.
+En Windows, `hello.config` y los broadcasts `config` incluyen el objeto opcional `mini_timer` (`enabled`, `primary_only`, `allow_fullscreen`, `theme`, `background`). Para cambiarlo, `set_mini_timer` actualiza solo los campos enviados; `theme` vacío vuelve a sincronizarlo con la TUI. El daemon publica los cambios, incluidos los del menú del widget. Sin ese objeto, la TUI no abre el panel y mantiene el atajo `toggle_mini_timer`; si solo falta `background`, el selector de fondo se muestra como no disponible. No sube `Protocol`.
 
 `hello.startup` publica el estado de autostart del registro. Los booleanos opcionales `reduce_motion` y `completion_notifications` llegan en `hello.config` y `config`. Son cambios aditivos: si falta una capacidad, Settings deshabilita esa fila.
 
@@ -278,7 +278,7 @@ Rutas de config e historial vía `os.UserConfigDir`/`os.UserCacheDir`; el histor
 
 ```json
 {
-  "version": 12,
+  "version": 14,
   "theme": "catppuccin",
   "background": "aurora",
   "readable_text": true,
@@ -286,6 +286,7 @@ Rutas de config e historial vía `os.UserConfigDir`/`os.UserCacheDir`; el histor
   "reduce_motion": false,
   "completion_notifications": false,
   "mini_timer": true,
+  "mini_timer_background": "solid",
   "sound": true,
   "sound_name": "digital",
   "volume": 80,
@@ -302,12 +303,12 @@ Rutas de config e historial vía `os.UserConfigDir`/`os.UserCacheDir`; el histor
 - `background` es el fondo ambiental: `aurora` (el original, por defecto), `stars`, `fireflies`, `rain`, `waves`, `grid` (Sunset) o `none`. `b` cicla en idle/running/paused/finished y el daemon lo guarda; el tema solo cambia la paleta. La aurora conserva el polvo original (y marea lo comparte); estrellas, luciérnagas, lluvia, Sunset y none van sin el polvo extra. `none` no pinta ninguna celda de fondo: se ve el fondo real de la terminal (color, imagen o acrylic); los paneles, botones, barra y modales de la UI sí conservan su propio fondo. El flash de celebración se omite con `none`; el confeti sigue.
 - `readable_text` (por defecto `true`) activa las bandas negras de lectura. Solo se dibujan con `none`: el texto que flota sobre la terminal (cabecera, etiqueta, campo de duración, atajos, enlace de actualización, status/toast/error y compacto) lleva detrás una banda negra ajustada al texto con una celda de margen y tinta clara del tema. El contador no lleva banda y conserva su sombra de bloque. `n` las activa/desactiva y el daemon guarda el ajuste; con las bandas desactivadas vuelve la adaptación por OSC 11. También se cambia en **Settings → Appearance → Advanced → Readable bands**: es editable con cualquier fondo y persiste `readable_text`; solo surte efecto con `none`, y mientras haya otro fondo la nota indica `takes effect with None background`.
 - `quick_countdown` (por defecto `open_tui`) elige cómo presenta el countdown un comando de terminal con duración: `open_tui` abre la TUI en la misma pestaña o enfoca la existente; `background` imprime la confirmación y deja el countdown en la bandeja. Se cambia con `c` → **Settings** en la TUI, que envía `set_quick_countdown`; el daemon es el único que lo guarda y lo difunde. Un valor ausente se normaliza a `open_tui`, uno desconocido invalida la config como cualquier otro ajuste.
-- `mini_timer` (por defecto `true`) activa el overlay en Windows. `mini_timer_primary_only` lo limita a la pantalla principal, `mini_timer_fullscreen` permite intentar dibujarlo sobre fullscreen (ambos por defecto `false`) y `mini_timer_theme` selecciona un tema propio (vacío sigue la TUI). Son preferencias de presentación.
+- `mini_timer` (por defecto `true`) activa el overlay en Windows. `mini_timer_primary_only` lo limita a la pantalla principal, `mini_timer_fullscreen` permite intentar dibujarlo sobre fullscreen (ambos por defecto `false`) y `mini_timer_theme` selecciona un tema propio (vacío sigue la TUI). `mini_timer_background` admite `solid` (por defecto) o `acrylic`. La migración a v14 convierte `tinted_acrylic` a `acrylic`. Son preferencias de presentación.
 - Sonido por defecto `digital`; volumen por defecto 80, rango 0..100 y pasos de 5 en la UI.
 - **Settings → General → Start with Windows** controla la entrada del registro que arranca el daemon oculto al iniciar sesión; no se guarda en JSON.
 - **Settings → Alerts → Completion notifications** muestra un toast silencioso solo cuando termina la cuenta y la TUI no tiene el foco. El daemon usa el último evento de foco de la conexión activa; si el terminal aún no ha reportado foco, usa la detección de ventana de Windows. Es independiente de Sound y está desactivado inicialmente.
 - **Settings → Appearance → Advanced → Reduce motion** mantiene fijo el fondo, desactiva pulsos, destellos y confeti sin alterar el contador. El mini timer omite el confeti y los destellos, y sus transiciones de ventana siguen respetando el ajuste de Windows.
-- Migración a v12 al cargar: conserva las demás preferencias y descarta los antiguos `window_width`, `window_height` y `window_position`; v1 fija `sound_name=digital` y `volume=80`; v1–v4 fijan `background=aurora`; v1–v5 fijan `readable_text=true`; v1–v6 fijan `mini_timer=true`; v1–v7 traducen `midnight`→`catppuccin`, `ember`→`ristretto` y `mono`→`vantablack`. v9 conserva el interruptor `mini_timer` y añade los valores por defecto automático, fullscreen off y tema sincronizado. v10 añade `quick_countdown=open_tui` por defecto. v11 añade `reduce_motion=false` y `completion_notifications=false`. El daemon guarda la config migrada al arrancar.
+- Migración a v14 al cargar: conserva las demás preferencias y descarta los antiguos `window_width`, `window_height` y `window_position`; v1 fija `sound_name=digital` y `volume=80`; v1–v4 fijan `background=aurora`; v1–v5 fijan `readable_text=true`; v1–v6 fijan `mini_timer=true`; v1–v7 traducen `midnight`→`catppuccin`, `ember`→`ristretto` y `mono`→`vantablack`. v9 conserva el interruptor `mini_timer` y añade los valores por defecto automático, fullscreen off y tema sincronizado. v10 añade `quick_countdown=open_tui` por defecto. v11 añade `reduce_motion=false` y `completion_notifications=false`. El daemon guarda la config migrada al arrancar.
 - Escritura atómica (temporal en el mismo directorio + rename). Config corrupta: backup `config.bad-<timestamp>.json` y defaults.
 - Historial de sesiones: una línea JSON por countdown terminado (`started_ms`, `planned_ms`, `elapsed_ms`, `paused_ms?`, `label`, `preset_id?`, `outcome`). `outcome` es `completed` (llega a 0, también ajustando), `stopped` (stop explícito) o `replaced` (un `start` lo sustituye). No se registra un daemon que muere con el timer vivo, igual que el timer no se restaura. Cap 2000 registros con recorte atómico e histéresis (256); las líneas inválidas se saltan y un fichero ilegible se respalda como `history.bad-<timestamp>.jsonl` y arranca vacío. **No vive en `config.json`**: es un log de datos, no ajustes versionados, y no se añade un segundo store de configuración ni una base de datos.
 - El daemon es el único escritor. Para el historial guarda el inicio de pared al arrancar, acumula las pausas y suma los ajustes al planificado, de modo que el registro refleja el objetivo final y el tiempo real. El cálculo de días, horas y rachas usa la zona local y un reloj inyectable en tests.
@@ -511,7 +512,8 @@ opciones anteriores, incluidas **Check for updates**, **Custom…**, sonido, vol
 
 Windows 11 no permite incrustar widgets de terceros en la barra de tareas: los deskbands desaparecieron y el panel de Widgets exige MSIX e identidad de paquete. El mini timer es una **ventana propia**: se superpone al hueco izquierdo de `Shell_TrayWnd` o `Shell_SecondaryTrayWnd`.
 
-- **Ventana:** `WS_POPUP` con `WS_EX_TOOLWINDOW|WS_EX_TOPMOST|WS_EX_NOACTIVATE|WS_EX_LAYERED`, sin entrada en Alt+Tab ni en la barra, mostrada con `SW_SHOWNOACTIVATE`. Tiene su propio hilo y message loop (`runtime.LockOSThread`), separado del loop de `systray`, y se destruye al cerrar el daemon. La opacidad se aplica con `SetLayeredWindowAttributes`; el frame se pinta en un DC de memoria y se presenta con un solo `BitBlt`, para que el repintado rápido no muestre frames a medias. Las esquinas son redondeadas con una región (`SetWindowRgn`/`CreateRoundRectRgn`) de radio una celda, y el borde de 1 px se pinta con `RoundRect`; la región se reaplica al cambiar el tamaño o el DPI y se mantiene durante la animación.
+- **Ventana:** `WS_POPUP` con `WS_EX_TOOLWINDOW|WS_EX_TOPMOST|WS_EX_NOACTIVATE|WS_EX_LAYERED`, sin entrada en Alt+Tab ni en la barra, mostrada con `SW_SHOWNOACTIVATE`. Tiene su propio hilo y message loop (`runtime.LockOSThread`), separado del loop de `systray`, y se destruye al cerrar el daemon. La opacidad se aplica con `SetLayeredWindowAttributes`; el frame se pinta en un DC de memoria y se presenta con un solo `BitBlt`, para que el repintado rápido no muestre frames a medias. Las esquinas son redondeadas con una región (`SetWindowRgn`/`CreateRoundRectRgn`) de radio una celda; la región se reaplica al cambiar el tamaño o el DPI y se mantiene durante la animación.
+- **Acrílico:** en Windows 11 22H2 o posterior, **Acrylic** usa la política de acrílico de `SetWindowCompositionAttribute`, que conserva el desenfoque sin foco y mantiene los fundidos. El material neutro de Windows se recorta a la misma silueta redondeada que el borde. Los dígitos, la barra y el borde son opacos; al pasar el ratón solo se resalta suavemente el borde. Se usa el fondo sólido en Windows 10, alto contraste, con los efectos de transparencia desactivados o si falla la preparación.
 - **Posición:** barra horizontal (inferior o superior) a 8 px del borde izquierdo y centrada en vertical. A 100 % la base mide 140×41 px: rejilla de 42×9 celdas de 3 px, padding de 2 celdas (6 px) en los cuatro lados, borde de 1 px y barra de 108×3. El padding baja a 1 celda si la barra de tareas es corta (p. ej. 40 px a 100 % o 50 px a 125 %), de modo que el widget siempre cabe con 2 px de holgura; se recalcula al cambiar la altura de la barra. El ancho crece a 155 px cuando el tiempo es `10:00:00`–`24:00:00` (47 celdas); la barra sigue centrada y no se estira. A 125 % la celda es de 4 px (186×54 con padding de 2) y a 150 % de 5 px (232×67); todo escala en bloques enteros (sin interpolación).
 - **Contenido:** solo el tiempo restante en el bigfont 5×7 de la TUI (`MM:SS` o `H:MM:SS`) o, al terminar, `DONE!` desde `internal/tui/copy` con espaciado proporcional; sombra de una celda y la barra de progreso. Sin etiqueta, transcurrido ni texto de estado.
 - **Colores:** fondo `Panel`, borde `Border`, dígitos `Accent → Accent2`, sombra `Scale(BG, 0.5)`, track `Lerp(Panel, BG, 0.35)`, relleno `Accent → Accent2` y cabeza `Text`. En pausa, dígitos y barra en `Warn`. Al terminar, `DONE!`, barra llena y texto `Warn → Danger`. En los últimos 10 s el relleno puede pulsar como el TUI. Con el ratón encima, el borde se mezcla al 70 % con `Accent` y el panel al 6 % mediante una transición de 160 ms (smoothstep), y el puntero cambia a mano (`IDC_HAND`). El tema se lee del config y un cambio repinta en el siguiente tick.
@@ -521,7 +523,7 @@ Windows 11 no permite incrustar widgets de terceros en la barra de tareas: los d
 - **Foco:** cada 500 ms comprueba título y clase de la ventana activa. Si es `Tuick-Tack` con clase `ConsoleWindowClass` o `CASCADIA_HOSTING_WINDOW_CLASS`, el widget se desvanece. Una pestaña inactiva de Windows Terminal no lo oculta.
 - **Auto-hide y fullscreen:** una barra auto-oculta solo es elegible bajo el cursor y si hay espacio para el widget. Se localizan las barras de Explorer y se detecta fullscreen por monitor con los límites y el orden Z de las ventanas visibles. `SHQueryUserNotificationState` solo se usa para detectar estados que bloquean el widget en todo el escritorio. Se reutiliza un único callback de `EnumWindows`. Maximizar una ventana deja el widget donde está si la barra sigue disponible. Un flyout del shell bloquea solo los huecos que solapa. **Show over fullscreen** admite la superposición cuando Windows lo permite; el fullscreen exclusivo puede impedirla.
 - **Interacción:** clic izquierdo abre o enfoca la TUI y desvanece el widget; clic derecho abre un menú nativo con **Open**, **Pause/Resume**, **Stop** y **Hide mini timer**. Pasar el ratón por encima ilumina el borde y cambia el puntero a mano, sin activar la ventana. Hide desactiva `mini_timer` y persiste. La tecla `M` de la TUI, en las pantallas principales (idle, running, paused y finished), envía `toggle_mini_timer` y hace lo mismo sin abrir la bandeja. No hay arrastre.
-- **Configuración:** **Settings → Mini timer** (o `w`) muestra **Enabled**, **Display** (`Automatic` o `Primary only`), **Show over fullscreen** y **Theme** (`Follow TUI` o un tema de la biblioteca). Las flechas de teclado o los botones junto al nombre cambian la vista previa, que usa bloques de media altura para conservar las proporciones del widget; `Enter` o **Apply** aplican el tema solo al widget. Los demás controles guardan el cambio al activarlos. El daemon es el único escritor.
+- **Configuración:** **Settings → Mini timer** (o `w`) muestra **Enabled**, **Display** (`Automatic` o `Primary only`), **Show over fullscreen**, **Background** (`Solid` o `Acrylic`) y **Theme** (`Follow TUI` o un tema de la biblioteca). Las flechas de teclado o los botones junto al tema cambian la vista previa; `Enter` o **Apply** lo aplican solo al widget. La muestra usa bloques de media altura para conservar las proporciones y un fondo neutro para representar el acrílico; el desenfoque se ve en el widget. Los demás controles guardan el cambio al activarlos. El daemon es el único escritor.
 - **Límites:** se necesitan barras horizontales y, para usar una secundaria, que Windows la tenga habilitada. El widget puede tapar el botón de Widgets si coincide con su hueco.
 
 ### Actualizaciones
@@ -707,7 +709,7 @@ Módulo Go provisional: `tuick-tack` (local). Se puede cambiar a una ruta de Git
 ### Automáticos
 
 - `duration`: tabla de formatos válidos/inválidos, clamps.
-- `config`: defaults, carga/guardado, corrupto → backup, migraciones a v12 (incluido el descarte de la geometría antigua sin perder las demás preferencias), validación de presets/tema/fondo/quick countdown/sonido/volumen.
+- `config`: defaults, carga/guardado, corrupto → backup, migraciones a v14 (descarte de la geometría antigua y actualización del fondo del mini timer), validación de presets/tema/fondo/quick countdown/sonido/volumen.
 - `engine`: reloj falso; start/pause/resume/adjust/finish una vez/replace/restart; `finish_seq`.
 - `protocol`: round-trip JSON, versión, errores, comandos de sonido y volumen, `set_background` válido/inválido y compatibilidad con un `config` viejo sin el campo, `set_readable_text` válido/sin `enabled` y `readable_text` puntero (presente/ausente), `quick_countdown` puntero (presente/ausente), `set_quick_countdown` válido/inválido, `start_quick` válido y `start_quick_result`, `toggle_mini_timer` válido, compatibilidad con el campo `window` de un `hello` antiguo y rechazo de los comandos retirados, `update`, `check_update`/`update_result`, `install_update`/`download_portable`, `update_progress`, `daemon_closing` con motivo, `get_stats`/`stats` y tolerancia a tipos desconocidos.
 - `stats`: alta y recarga de JSONL, rechazo de registros inválidos, líneas corruptas saltadas, respaldo de un fichero ilegible, recorte al cap, agregados (día local, hora, día de la semana, totales por rango, top de etiquetas, recientes ordenados, récords) y rachas con huecos y mañana sin sesiones.
@@ -742,7 +744,7 @@ Módulo Go provisional: `tuick-tack` (local). Se puede cambiar a una ruta de Git
 6. Añadir/editar/borrar preset → el submenú se actualiza; persistencia tras reiniciar.
 7. Entradas `25`, `12:30`, `90s`, `1h30m`, inválida.
 8. Settings: abrir por teclado y ratón, entrar en **Theme** y recorrer los 13 temas; cancelar y aplicar, comprobando que vuelve a la fila y que el tema aplicado persiste. Abrir **Sound**, recorrer los ocho sonidos y probar 0/5/50/80/100 %; preview con `Space`; mute. Dejar que el contador llegue a cero con Sound abierto y comprobar que se ve la celebración y suena la alarma. Probar **Start with Windows** en Settings y **Quit** en la bandeja.
-9. Migrar una config antigua a v12. Comprobar que conserva las preferencias: v1 toma Digital/80, v2 y posteriores conservan sonido y volumen, y los campos antiguos de geometría ya no se guardan.
+9. Migrar una config antigua a v14. Comprobar que conserva las preferencias: v1 toma Digital/80, v2 y posteriores conservan sonido y volumen, los campos antiguos de geometría ya no se guardan y el fondo del mini timer arranca en sólido si nunca se configuró. Si estaba en `tinted_acrylic`, pasa a `acrylic`.
 10. 48×22, 80×24 y 120×40; resize durante el confeti; con una TUI abierta, el clic en la bandeja la enfoca sin abrir otra; lanzar `tuick-tack.exe` a mano también la enfoca y sale.
 11. El daemon (`--daemon --hidden`) no muestra consola; la TUI sí.
 12. `dist/` contiene `tuick-tack.exe` y, con `-Version … -Installer`, `tuick-tack-setup.exe`; `go test`, build y ejecución desde `dist/`.
@@ -787,7 +789,7 @@ No forma parte de la QA normal. El CI ya no compila macOS en cada push; la compi
 - [ ] Una sola TUI: el tray y una segunda ejecución del exe enfocan la ventana existente sin duplicarla.
 - [ ] Los presets (5/10/15 + personalizados) se inician desde TUI y bandeja; persisten.
 - [ ] Sonido de fin de 0,55–3,4 s elegible entre ocho, con volumen 0–100 y silencio; preview desde la TUI.
-- [ ] La config v1 migra a v12 (digital/80, aurora, readable_text, mini_timer y quick_countdown) y las versiones anteriores conservan sonido/volumen/presets y traducen el tema (`midnight`→Catppuccin, `ember`→Ristretto, `mono`→Vantablack), sin perder el ajuste de mini timer al venir de v6.
+- [ ] La config v1 migra a v14 (digital/80, aurora, readable_text, mini_timer y quick_countdown) y las versiones anteriores conservan sonido/volumen/presets y traducen el tema (`midnight`→Catppuccin, `ember`→Ristretto, `mono`→Vantablack), sin perder el ajuste de mini timer al venir de v6.
 - [ ] `tuicktack 5m` inicia el countdown: por defecto abre la TUI en la misma pestaña o enfoca la existente; con **Settings → Quick countdown** en `Run in background` imprime la confirmación y vuelve al prompt sin abrir ni enfocar la TUI. Un timer corriendo o pausado no se reemplaza, un argumento inválido o extra falla sin abrir la TUI ni arrancar el daemon, y `quick_countdown` persiste en `config.json`.
 - [ ] El mini timer viene activado, se puede apagar desde Settings, con `M` en la TUI o con Hide, y persiste; el Help muestra `[M] mini timer`; aparece en running/paused y durante 10 s en finished, se abre y cierra con un fundido + subida de 160 ms que respeta el ajuste de animaciones de Windows, muestra una mano y un borde accent con transición al pasar el ratón, se oculta en idle, pasado ese tiempo y con la TUI enfocada, y respeta auto-hide/fullscreen.
 - [ ] El mini timer muestra el tiempo, la barra y `DONE!` al terminar, con 140×41 px de base (155 px para horas de dos dígitos), los 13 temas y bloques enteros a 100/125/150 %.
@@ -887,7 +889,7 @@ Las filas de macOS describen el port congelado y solo aplican si se retoma un bu
 
 ```json
 {
-  "version": 12,
+  "version": 14,
   "theme": "catppuccin",
   "background": "aurora",
   "readable_text": true,
@@ -895,6 +897,7 @@ Las filas de macOS describen el port congelado y solo aplican si se retoma un bu
   "reduce_motion": false,
   "completion_notifications": false,
   "mini_timer": true,
+  "mini_timer_background": "solid",
   "sound": true,
   "sound_name": "digital",
   "volume": 80,

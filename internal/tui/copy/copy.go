@@ -433,6 +433,10 @@ const (
 	MiniTimerDisplay         = Key("minitimer.display")
 	MiniTimerFullscreen      = Key("minitimer.fullscreen")
 	MiniTimerTheme           = Key("minitimer.theme")
+	MiniTimerBackground      = Key("minitimer.background")
+	MiniTimerSolid           = Key("minitimer.background.solid")
+	MiniTimerAcrylic         = Key("minitimer.background.acrylic")
+	MiniTimerBackgroundNA    = Key("minitimer.background.unavailable")
 	MiniTimerOn              = Key("minitimer.on")
 	MiniTimerOff             = Key("minitimer.off")
 	MiniTimerAutomatic       = Key("minitimer.automatic")
@@ -911,6 +915,10 @@ var texts = map[Key]string{
 	MiniTimerDisplay:         "Display",
 	MiniTimerFullscreen:      "Show over fullscreen",
 	MiniTimerTheme:           "Theme",
+	MiniTimerBackground:      "Background",
+	MiniTimerSolid:           "Solid",
+	MiniTimerAcrylic:         "Acrylic",
+	MiniTimerBackgroundNA:    "Unavailable",
 	MiniTimerOn:              "On",
 	MiniTimerOff:             "Off",
 	MiniTimerAutomatic:       "Automatic",

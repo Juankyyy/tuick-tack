@@ -320,6 +320,7 @@ func TestValidate(t *testing.T) {
 	enabled := true
 	disabled := false
 	followTUI, badTheme := "", "neon"
+	widgetBackground, badWidgetBackground := config.MiniTimerBackgroundAcrylic, "none"
 	volume := 35
 	volumeZero := 0
 	volumeLow := -1
@@ -362,6 +363,8 @@ func TestValidate(t *testing.T) {
 		{"mini timer off", ClientMessage{Type: TypeSetMiniTimer, MiniTimer: &MiniTimerPatch{Enabled: &disabled}}, ""},
 		{"mini timer follow TUI", ClientMessage{Type: TypeSetMiniTimer, MiniTimer: &MiniTimerPatch{Theme: &followTUI}}, ""},
 		{"mini timer bad theme", ClientMessage{Type: TypeSetMiniTimer, MiniTimer: &MiniTimerPatch{Theme: &badTheme}}, CodeInvalidTheme},
+		{"mini timer acrylic", ClientMessage{Type: TypeSetMiniTimer, MiniTimer: &MiniTimerPatch{Background: &widgetBackground}}, ""},
+		{"mini timer bad background", ClientMessage{Type: TypeSetMiniTimer, MiniTimer: &MiniTimerPatch{Background: &badWidgetBackground}}, CodeInvalidBackground},
 		{"mini timer empty patch", ClientMessage{Type: TypeSetMiniTimer, MiniTimer: &MiniTimerPatch{}}, CodeInvalidCommand},
 		{"quick countdown", ClientMessage{Type: TypeSetQuickCountdown, Name: config.QuickCountdownBackground}, ""},
 		{"quick countdown invalid", ClientMessage{Type: TypeSetQuickCountdown, Name: "tray"}, CodeInvalidCommand},

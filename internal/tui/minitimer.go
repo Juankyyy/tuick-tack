@@ -19,6 +19,7 @@ const (
 	miniTimerEnabledRow = iota
 	miniTimerDisplayRow
 	miniTimerFullscreenRow
+	miniTimerBackgroundRow
 	miniTimerThemeRow
 	miniTimerRows
 )
@@ -109,6 +110,17 @@ func (m *Model) changeMiniTimerRow() tea.Cmd {
 		return m.send(protocol.ClientMessage{Type: protocol.TypeToggleMiniTimer, Name: protocol.MiniTimerDisplayOption})
 	case miniTimerFullscreenRow:
 		return m.send(protocol.ClientMessage{Type: protocol.TypeToggleMiniTimer, Name: protocol.MiniTimerFullscreenOption})
+	case miniTimerBackgroundRow:
+		if !m.miniTimerBackgroundSupported {
+			return nil
+		}
+		background := config.MiniTimerBackgroundAcrylic
+		if m.cfg.MiniTimerBackground == config.MiniTimerBackgroundAcrylic {
+			background = config.MiniTimerBackgroundSolid
+		}
+		return m.send(protocol.ClientMessage{
+			Type: protocol.TypeSetMiniTimer, MiniTimer: &protocol.MiniTimerPatch{Background: &background},
+		})
 	case miniTimerThemeRow:
 		name := m.miniTimerThemeName()
 		m.resetMiniTimerPreview()
@@ -123,7 +135,7 @@ func (m *Model) changeMiniTimerRow() tea.Cmd {
 }
 
 func (m *Model) drawMiniTimer(c *canvas.Canvas, base rect) {
-	r := m.modalRect(base, 54, 18)
+	r := m.modalRect(base, 54, 19)
 	m.drawOverlay(c, r, m.settingsPanelTitle(copy.MiniTimerTitle))
 
 	settings := m.cfg.MiniTimerSettings()
@@ -138,6 +150,13 @@ func (m *Model) drawMiniTimer(c *canvas.Canvas, base rect) {
 	} else {
 		themeLabel = copy.ThemeLabel(name)
 	}
+	backgroundLabel := copy.MiniTimerBackgroundNA
+	if m.miniTimerBackgroundSupported {
+		backgroundLabel = copy.MiniTimerSolid
+		if settings.Background == config.MiniTimerBackgroundAcrylic {
+			backgroundLabel = copy.MiniTimerAcrylic
+		}
+	}
 
 	rows := [...]struct {
 		label copy.Key
@@ -146,6 +165,7 @@ func (m *Model) drawMiniTimer(c *canvas.Canvas, base rect) {
 		{copy.MiniTimerEnabled, settingOnOff(settings.Enabled)},
 		{copy.MiniTimerDisplay, display},
 		{copy.MiniTimerFullscreen, settingOnOff(settings.AllowFullscreen)},
+		{copy.MiniTimerBackground, copy.T(backgroundLabel)},
 		{copy.MiniTimerTheme, themeLabel},
 	}
 	for i, row := range rows {
@@ -179,7 +199,11 @@ func (m *Model) drawMiniTimer(c *canvas.Canvas, base rect) {
 	preview := minitimer.Render(engine.State{
 		Status: engine.Running, Duration: 5 * time.Minute, Remaining: 3*time.Minute + 24*time.Second,
 	}, pal, 0)
-	drawMiniTimerPreview(c, r.x+(r.w-preview.W)/2, r.y+9, preview, pal)
+	panel := pal.Panel
+	if settings.Background == config.MiniTimerBackgroundAcrylic {
+		panel = miniTimerAcrylicSample
+	}
+	drawMiniTimerPreview(c, r.x+(r.w-preview.W)/2, r.y+10, preview, pal.Border, panel)
 
 	hint := copy.MiniTimerHint
 	if m.miniTimerRow == miniTimerThemeRow {
@@ -198,12 +222,15 @@ func (m *Model) drawMiniTimer(c *canvas.Canvas, base rect) {
 	}
 }
 
-func drawMiniTimerPreview(c *canvas.Canvas, x, y int, pixels *canvas.Canvas, pal theme.Theme) {
-	c.Box(x-1, y-1, pixels.W+2, (pixels.H+1)/2+2, pal.Border, pal.Panel)
+// Use a neutral swatch in place of the desktop backdrop.
+var miniTimerAcrylicSample = color.RGBA{R: 48, G: 48, B: 48, A: 255}
+
+func drawMiniTimerPreview(c *canvas.Canvas, x, y int, pixels *canvas.Canvas, border, panel color.RGBA) {
+	c.Box(x-1, y-1, pixels.W+2, (pixels.H+1)/2+2, border, panel)
 	for row := 0; row < pixels.H; row += 2 {
 		for col := 0; col < pixels.W; col++ {
-			top := miniTimerPixelColor(pixels.At(col, row), pal.Panel)
-			bottom := miniTimerPixelColor(pixels.At(col, row+1), pal.Panel)
+			top := miniTimerPixelColor(pixels.At(col, row), panel)
+			bottom := miniTimerPixelColor(pixels.At(col, row+1), panel)
 			// Two square widget pixels fit into one tall terminal cell.
 			if top == bottom {
 				c.Set(x+col, y+row/2, ' ', canvas.Bg(top))
