@@ -13,11 +13,9 @@ const (
 	dwmExtendedFrameBounds = 9
 	dwmCloaked             = 14
 
-	notificationNotPresent    = 1
-	notificationBusy          = 2
-	notificationD3DFullscreen = 3
-	notificationPresentation  = 4
-	notificationQuietTime     = 6
+	notificationNotPresent   = 1
+	notificationPresentation = 4
+	notificationQuietTime    = 6
 )
 
 var (
@@ -30,9 +28,11 @@ type trayInfo struct {
 	rect       rect
 	primary    bool
 	visible    bool
+	onScreen   bool
 	horizontal bool
 	fullscreen bool
 	dpi        int
+	dock       *dockSurface
 }
 
 type desktopWindow struct {
@@ -59,7 +59,13 @@ func (d desktopInfo) selectTray(current uintptr, st engine.State, settings confi
 		env.TaskbarHorizontal = tray.horizontal
 		env.TaskbarVisible = tray.visible
 		env.Fullscreen = tray.fullscreen && !settings.AllowFullscreen
-		layout := LayoutForTray(CellForDPI(tray.dpi), st, tray.rect.height())
+		layout := tray.layout(CellForDPI(tray.dpi), st)
+		if tray.dock != nil {
+			tray.rect = tray.dock.slot(layout)
+			if tray.rect.empty() {
+				continue
+			}
+		}
 		slot := tray.widgetRect(layout)
 		env.ShellOverlay = slot.overlaps(d.shellBounds)
 		if !ShouldShow(settings.Enabled, st, env) ||
@@ -69,7 +75,7 @@ func (d desktopInfo) selectTray(current uintptr, st engine.State, settings confi
 		if tray.primary {
 			return tray
 		}
-		if fallback.monitor == 0 || tray.monitor == current {
+		if fallback.monitor == 0 || tray.monitor == current && fallback.monitor != current {
 			fallback = tray
 		}
 	}
@@ -78,26 +84,25 @@ func (d desktopInfo) selectTray(current uintptr, st engine.State, settings confi
 
 func (w *Widget) probeDesktop() desktopInfo {
 	desktop := desktopInfo{trays: w.desktop.trays[:0]}
-	state := notificationState()
-	switch state {
-	case notificationNotPresent, notificationPresentation, notificationQuietTime:
+	w.dockWindows = w.dockWindows[:0]
+	clear(w.rustyProcesses)
+	if desktopUnavailable(notificationState()) {
 		desktop.env.DesktopUnavailable = true
 		return desktop
 	}
 
 	foreground := windows.GetForegroundWindow()
-	var foregroundMonitor uintptr
 	if foreground != 0 {
 		class := windowClass(foreground)
 		desktop.env.TUIFocused = tuiFocused(foreground, class)
 		if shellOverlay(foreground, class) {
 			desktop.shellBounds = windowFrame(foreground)
 		}
-		foregroundMonitor = monitorHandle(foreground)
 	}
 
-	// A borderless game can remain fullscreen on one screen after the user
-	// focuses an app on another. Inspect visible windows, not just foreground.
+	// SHQueryUserNotificationState is desktop-wide. Use window geometry
+	// for fullscreen so focusing Start on another screen cannot move the
+	// fullscreen state to that screen.
 	w.windows = w.windows[:0]
 	_ = windows.EnumWindows(w.enumWindow, nil)
 
@@ -110,13 +115,13 @@ func (w *Widget) probeDesktop() desktopInfo {
 		if monitor == 0 || !getWindowRect(windows.Handle(hwnd), &bar) || bar.empty() {
 			return
 		}
-		info := monitorInfo{Size: uint32(unsafe.Sizeof(monitorInfo{}))}
-		if ok, _, _ := procGetMonitorInfoW.Call(monitor, uintptr(unsafe.Pointer(&info))); ok == 0 {
+		info, dpi, ok := probeMonitor(monitor, hwnd)
+		if !ok {
 			return
 		}
 		visible := isWindowVisible(windows.Handle(hwnd))
-		fullscreen := (state == notificationBusy || state == notificationD3DFullscreen) && monitor == foregroundMonitor ||
-			fullscreenOverTray(w.windows, hwnd, foreground, info.Monitor, bar)
+		onScreen := visible
+		fullscreen := fullscreenOverTray(w.windows, hwnd, foreground, info.Monitor, bar)
 		// An auto-hidden bar can leave a sliver on screen or extend into an
 		// adjacent display. The slot must fit inside the visible portion.
 		bar = bar.intersect(info.Monitor)
@@ -129,8 +134,9 @@ func (w *Widget) probeDesktop() desktopInfo {
 		}
 		desktop.trays = append(desktop.trays, trayInfo{
 			monitor: monitor, rect: bar, primary: info.Flags&monitorInfoPrimary != 0,
-			visible: visible, horizontal: !bar.empty() && int(bar.Right-bar.Left) >= bar.height(),
-			fullscreen: fullscreen, dpi: monitorDPI(monitor, hwnd),
+			visible: visible, onScreen: onScreen && (!autoHide || visible),
+			horizontal: !bar.empty() && int(bar.Right-bar.Left) >= bar.height(),
+			fullscreen: fullscreen, dpi: dpi,
 		})
 	}
 
@@ -145,7 +151,12 @@ func (w *Widget) probeDesktop() desktopInfo {
 		appendTray(windows.HWND(hwnd))
 		after = hwnd
 	}
+	desktop.trays = w.appendRustyDocks(desktop.trays, foreground, probeMonitor)
 	return desktop
+}
+
+func desktopUnavailable(state uint32) bool {
+	return state == notificationNotPresent || state == notificationPresentation || state == notificationQuietTime
 }
 
 // fullscreenOverTray walks the desktop's top-to-bottom window order. A
@@ -155,6 +166,10 @@ func (w *Widget) probeDesktop() desktopInfo {
 func fullscreenOverTray(windowsInZOrder []desktopWindow, tray, foreground windows.HWND, monitor, bar rect) bool {
 	leftSlot := bar.intersect(monitor)
 	leftSlot.Right = min(leftSlot.Right, leftSlot.Left+int32(LayoutFor(6).Width)+16)
+	return fullscreenOverSlot(windowsInZOrder, tray, foreground, monitor, leftSlot)
+}
+
+func fullscreenOverSlot(windowsInZOrder []desktopWindow, tray, foreground windows.HWND, monitor, slot rect) bool {
 	covered := false
 	for _, win := range windowsInZOrder {
 		if win.hwnd == tray {
@@ -164,7 +179,7 @@ func fullscreenOverTray(windowsInZOrder []desktopWindow, tray, foreground window
 		if !win.maximized && win.frame.covers(monitor) && (win.hwnd == foreground || !covered) {
 			return true
 		}
-		if !leftSlot.empty() && win.frame.covers(leftSlot) {
+		if !slot.empty() && win.frame.covers(slot) {
 			covered = true
 		}
 	}
@@ -185,7 +200,8 @@ func (w *Widget) collectWindow(hwnd windows.HWND, _ uintptr) uintptr {
 	if frame.empty() {
 		return 1
 	}
-	switch windowClass(hwnd) {
+	class := windowClass(hwnd)
+	switch class {
 	case "Progman", "WorkerW":
 		return 1
 	case "Shell_TrayWnd", "Shell_SecondaryTrayWnd":
@@ -206,6 +222,10 @@ func (w *Widget) collectWindow(hwnd windows.HWND, _ uintptr) uintptr {
 	if ok != 0 && flags&lwaAlpha != 0 && alpha == 0 {
 		return 1
 	}
+	if w.collectRustyWindow(hwnd, class) {
+		w.windows = append(w.windows, desktopWindow{hwnd: hwnd})
+		return 1
+	}
 	maximized, _, _ := procIsZoomed.Call(uintptr(hwnd))
 	w.windows = append(w.windows, desktopWindow{hwnd: hwnd, frame: frame, maximized: maximized != 0})
 	return 1
@@ -224,6 +244,14 @@ func windowFrame(hwnd windows.HWND) rect {
 func monitorHandle(hwnd windows.HWND) uintptr {
 	monitor, _, _ := procMonitorFromWindow.Call(uintptr(hwnd), monitorDefaultToNull)
 	return monitor
+}
+
+func probeMonitor(monitor uintptr, hwnd windows.HWND) (monitorInfo, int, bool) {
+	info := monitorInfo{Size: uint32(unsafe.Sizeof(monitorInfo{}))}
+	if ok, _, _ := procGetMonitorInfoW.Call(monitor, uintptr(unsafe.Pointer(&info))); ok == 0 {
+		return monitorInfo{}, 0, false
+	}
+	return info, monitorDPI(monitor, hwnd), true
 }
 
 func monitorDPI(monitor uintptr, tray windows.HWND) int {
@@ -253,9 +281,19 @@ func perMonitorDPI() func() {
 }
 
 func (t trayInfo) widgetRect(layout Layout) rect {
+	if t.dock != nil {
+		return t.rect
+	}
 	x := t.rect.Left + int32(8*layout.Cell/3)
 	y := t.rect.Top + int32(max(0, (t.rect.height()-layout.Height)/2))
 	return rect{x, y, x + int32(layout.Width), y + int32(layout.Height)}
+}
+
+func (t trayInfo) layout(cell int, st engine.State) Layout {
+	if t.dock != nil {
+		return LayoutForTray(cell, st, t.dock.layoutHeight())
+	}
+	return LayoutForTray(cell, st, t.rect.height())
 }
 
 func (r rect) height() int { return int(r.Bottom - r.Top) }

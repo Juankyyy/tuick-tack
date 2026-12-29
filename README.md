@@ -94,7 +94,7 @@ validation and QA, and would be announced separately from the Windows releases.
 | **Full control** | Pause, resume, add or subtract a minute, and repeat. |
 | **Always running** | The daemon owns the timer, so closing the TUI never stops a countdown. |
 | **Tray** | Start a preset, pause, resume, stop, dismiss a finished countdown, or open the TUI from the Windows system tray. |
-| **Mini timer** | Keep the countdown on a Windows taskbar, with automatic monitor switching and a separate theme if you want one. Configure it in **Settings → Mini timer**. |
+| **Mini timer** | Keep the countdown on the Windows taskbar or alongside the rustyfiles Dock, with automatic monitor switching and a separate theme. Configure it in **Settings → Mini timer**. |
 | **Statistics** | `s` opens a full-screen view with a range summary and recent daily focus, a heatmap of up to a year (53 weeks) with a per-day detail line, time by start hour and weekday, per-preset totals and the latest sessions. |
 | **At zero** | The selected sound at the chosen volume, an alert tray icon, and full-screen pixel-art confetti. On Windows the timer returns to idle within 30 seconds. |
 | **Sound pack** | Eight original sounds (Chime, Marimba, Digital, Deep, Pulse, Coin, Wave and Blip), loudness-matched so switching sounds does not change how loud the alert feels; 0–100% volume in 5% steps, with preview and mute. |
@@ -528,7 +528,7 @@ macOS build is explicitly requested.
 | Update setup fails | The helper logs to `%LOCALAPPDATA%\tuick-tack\logs\update.log` (the Inno log is `setup.log` next to it). The previous copy is reopened when possible. |
 | Update lost a countdown | The TUI warns before restarting when a timer is running or paused; the timer lives in memory and is not restored. |
 | SmartScreen warning | Expected for an unsigned executable and installer. |
-| Mini timer missing | Check **Enabled** and **Display** under **Settings → Mini timer**, that a countdown is running/paused/finished and that the TUI does not have focus. When using **Automatic**, enable taskbars on other displays in Windows Settings so the widget has a fallback. Vertical taskbars are not supported. |
+| Mini timer missing | Check **Enabled** and **Display** under **Settings → Mini timer**, that a countdown is running/paused/finished and that the TUI does not have focus. **Automatic** can fall back to another display with an eligible taskbar or Dock. The native Windows taskbar must be horizontal. With rustyfiles 1.3.5, the Mini timer follows the visible Dock on any edge and needs room beside its controls. |
 | Mini timer covers the Widgets button | It occupies a fixed slot on the left. Turn it off in **Settings → Mini timer** or with **Hide mini timer**; there is no drag or offset setting yet. |
 | Mini timer stays hidden with auto-hide on | Expected unless the cursor is over the taskbar; the widget follows the bar so it never keeps it open. |
 | Timer lost after a crash | The timer lives in memory; restart the daemon and start again. Persistence is out of scope for this release. |

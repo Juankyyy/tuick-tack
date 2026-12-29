@@ -181,25 +181,27 @@ type Widget struct {
 	finishOnce sync.Once
 
 	// Owned by the message-loop goroutine.
-	layout      Layout
-	haveLayout  bool
-	visible     bool
-	pace        uintptr
-	fade        fadeState
-	animations  bool
-	alpha       uint8
-	alphaSet    bool
-	hover       bool
-	hoverFade   fadeState
-	placed      rect // taskbar rect used for the last placement
-	menuOpen    bool
-	hiddenUntil time.Time
-	finishWin   finishWindow
-	desktop     desktopInfo
-	enumWindow  uintptr
-	windows     []desktopWindow
-	tray        trayInfo
-	envAt       time.Time
+	layout         Layout
+	haveLayout     bool
+	visible        bool
+	pace           uintptr
+	fade           fadeState
+	animations     bool
+	alpha          uint8
+	alphaSet       bool
+	hover          bool
+	hoverFade      fadeState
+	placed         rect // widget bounds used for the last placement
+	menuOpen       bool
+	hiddenUntil    time.Time
+	finishWin      finishWindow
+	desktop        desktopInfo
+	enumWindow     uintptr
+	windows        []desktopWindow
+	dockWindows    []dockWindow
+	rustyProcesses map[uint32]bool
+	tray           trayInfo
+	envAt          time.Time
 
 	// Off-screen frame reused between paints; see frameDC/releaseFrame.
 	memDC  windows.Handle
@@ -490,20 +492,25 @@ func (w *Widget) tick() {
 		return
 	}
 	now := time.Now()
-	if w.envAt.IsZero() || now.Sub(w.envAt) >= pollInterval {
+	st := w.actions.Snapshot()
+	cfg := w.actions.Config()
+	settings := cfg.MiniTimerSettings()
+	probeInterval := pollInterval
+	if w.visible && w.tray.dock != nil && settings.Enabled && st.Status != engine.Idle {
+		probeInterval = dockPollInterval * time.Millisecond
+	}
+	if w.envAt.IsZero() || now.Sub(w.envAt) >= probeInterval {
 		w.desktop = w.probeDesktop()
 		w.envAt = now
 	}
 
-	st := w.actions.Snapshot()
-	cfg := w.actions.Config()
 	w.finishWin.observe(st, now)
-	target := w.desktop.selectTray(w.tray.monitor, st, cfg.MiniTimerSettings())
+	target := w.desktop.selectTray(w.tray.monitor, st, settings)
 	show := target.monitor != 0 && now.After(w.hiddenUntil) &&
 		!w.finishWin.closed(now)
-	switching := target.monitor != w.tray.monitor
+	switching := target.monitor != w.tray.monitor || (target.dock == nil) != (w.tray.dock == nil)
 	if w.visible && (!show || switching) {
-		if w.sourceMonitorAvailable() {
+		if w.sourcePlacementAvailable(settings.AllowFullscreen) {
 			w.beginHide(now)
 			w.advanceFade(now)
 		} else {
@@ -532,7 +539,10 @@ func (w *Widget) tick() {
 	}
 	w.tray = target
 	cell := w.cellSize()
-	layout := w.layoutFor(cell, st)
+	if target.dock != nil {
+		cell = CellForDPI(target.dpi)
+	}
+	layout := target.layout(cell, st)
 	if !w.visible {
 		w.animations = systemAnimations()
 		w.layout = layout
@@ -541,7 +551,7 @@ func (w *Widget) tick() {
 			rise = riseOffset(0, layout, w.trayHeight())
 		}
 		w.place(layout, rise)
-	} else if !w.haveLayout || layout != w.layout || w.tray.rect != w.placed {
+	} else if !w.haveLayout || layout != w.layout || target.widgetRect(layout) != w.placed {
 		w.layout = layout
 		rise := 0
 		if w.fade.active {
@@ -562,9 +572,21 @@ func (w *Widget) tick() {
 	procInvalidateRect.Call(uintptr(w.hwnd), 0, 0)
 }
 
-// sourceMonitorAvailable checks the old placement, even if its taskbar
-// disappeared from the current list or Windows rearranged the displays.
-func (w *Widget) sourceMonitorAvailable() bool {
+// sourcePlacementAvailable lets the old placement fade only while it is safe.
+// In particular, a dock that moved or hid must not leave a floating widget.
+func (w *Widget) sourcePlacementAvailable(allowFullscreen bool) bool {
+	if w.tray.dock != nil {
+		if w.desktop.env.DesktopUnavailable || w.placed.overlaps(w.desktop.shellBounds) {
+			return false
+		}
+		for _, tray := range w.desktop.trays {
+			if tray.monitor != w.tray.monitor || tray.dock == nil || tray.fullscreen && !allowFullscreen {
+				continue
+			}
+			return tray.dock.slot(w.layout) == w.placed
+		}
+		return false
+	}
 	info := monitorInfo{Size: uint32(unsafe.Sizeof(monitorInfo{}))}
 	ok, _, _ := procGetMonitorInfoW.Call(w.tray.monitor, uintptr(unsafe.Pointer(&info)))
 	return ok != 0 && w.tray.widgetRect(w.layout).overlaps(info.Monitor)
@@ -586,6 +608,9 @@ func (w *Widget) paceFor(now time.Time, reduceMotion bool) uintptr {
 	if w.visible && !reduceMotion && w.bursting(now) {
 		return burstInterval
 	}
+	if w.visible && w.tray.dock != nil {
+		return dockPollInterval
+	}
 	return timerInterval
 }
 
@@ -601,6 +626,10 @@ func (w *Widget) setPace(interval uintptr) {
 
 // trayHeight returns the current taskbar height, or zero when it is unknown.
 func (w *Widget) trayHeight() int {
+	if w.tray.dock != nil {
+		// Dock slots are fitted exactly. Animate opacity without leaving the slot.
+		return w.layout.Height
+	}
 	return w.tray.rect.height()
 }
 
@@ -626,12 +655,6 @@ func windowDPI(hwnd windows.HWND) int {
 	return dpi
 }
 
-// layoutFor is the current geometry: the cell size from the window DPI and the
-// padding that fits the taskbar height.
-func (w *Widget) layoutFor(cell int, st engine.State) Layout {
-	return LayoutForTray(cell, st, w.trayHeight())
-}
-
 // place sizes and shapes the window and puts it at the current animation
 // offset. It is only called when the layout or the taskbar changes.
 func (w *Widget) place(layout Layout, dy int) {
@@ -643,7 +666,7 @@ func (w *Widget) place(layout Layout, dy int) {
 		uintptr(w.hwnd), ^uintptr(0),
 		uintptr(x), uintptr(y), uintptr(layout.Width), uintptr(layout.Height),
 		swpNoActivate)
-	w.placed = w.tray.rect
+	w.placed = w.tray.widgetRect(layout)
 	w.shape(layout)
 	w.raise()
 }
@@ -939,7 +962,7 @@ func appendMenu(menu uintptr, flags uintptr, id uintptr, text string) {
 func (w *Widget) paint(hdc windows.Handle) {
 	l := w.layout
 	if w.placed.empty() {
-		l = w.layoutFor(w.cellSize(), w.actions.Snapshot())
+		l = w.tray.layout(w.cellSize(), w.actions.Snapshot())
 	}
 	cfg := w.actions.Config()
 	st := w.actions.Snapshot()
@@ -1187,6 +1210,10 @@ func windowClass(hwnd windows.HWND) string {
 func windowProcessName(hwnd windows.HWND) string {
 	var pid uint32
 	_, _ = windows.GetWindowThreadProcessId(hwnd, &pid)
+	return processName(pid)
+}
+
+func processName(pid uint32) string {
 	if pid == 0 {
 		return ""
 	}

@@ -69,6 +69,28 @@ func TestFullscreenBounds(t *testing.T) {
 	}
 }
 
+func TestDesktopUnavailable(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		state       uint32
+		unavailable bool
+	}{
+		{"query failed", 0, false},
+		{"not present", notificationNotPresent, true},
+		{"busy", 2, false},                // QUNS_BUSY
+		{"Direct3D fullscreen", 3, false}, // QUNS_RUNNING_D3D_FULL_SCREEN
+		{"presentation", notificationPresentation, true},
+		{"accepts notifications", 5, false},
+		{"quiet time", notificationQuietTime, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := desktopUnavailable(tt.state); got != tt.unavailable {
+				t.Fatalf("unavailable = %v, want %v", got, tt.unavailable)
+			}
+		})
+	}
+}
+
 func TestFullscreenOverTray(t *testing.T) {
 	monitor := rect{0, 0, 1920, 1080}
 	bar := rect{0, 1032, 1920, 1080}
