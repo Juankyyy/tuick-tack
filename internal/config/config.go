@@ -18,7 +18,7 @@ import (
 
 const (
 	// Version is the schema version understood by this build.
-	Version = 16
+	Version = 17
 	// MaxPresets is the maximum number of stored presets.
 	MaxPresets = 16
 	// MinSeconds and MaxSeconds bound a preset or countdown.
@@ -121,13 +121,14 @@ var Themes = []string{
 // separate from the theme: the theme owns the palette and the background owns
 // the ambient layer painted behind the stage.
 const (
-	BackgroundAurora    = "aurora"
-	BackgroundStars     = "stars"
-	BackgroundFireflies = "fireflies"
-	BackgroundRain      = "rain"
-	BackgroundWaves     = "waves"
-	BackgroundGrid      = "grid"
-	BackgroundAcrylic   = "acrylic"
+	BackgroundAurora     = "aurora"
+	BackgroundAuroraVeil = "aurora_veil"
+	BackgroundStars      = "stars"
+	BackgroundFireflies  = "fireflies"
+	BackgroundRain       = "rain"
+	BackgroundWaves      = "waves"
+	BackgroundGrid       = "grid"
+	BackgroundAcrylic    = "acrylic"
 
 	DefaultBackground = BackgroundAurora
 )
@@ -137,12 +138,30 @@ const (
 // away.
 var Backgrounds = []string{
 	BackgroundAurora,
+	BackgroundAuroraVeil,
 	BackgroundStars,
 	BackgroundFireflies,
 	BackgroundRain,
 	BackgroundWaves,
 	BackgroundGrid,
 	BackgroundAcrylic,
+}
+
+const (
+	VeilFreeEnds      = "free_ends"
+	VeilLowerEcho     = "lower_echo"
+	VeilSideEmbrace   = "side_embrace"
+	VeilDiagonalDrift = "diagonal_drift"
+	VeilClassic       = "classic"
+	DefaultVeilStyle  = VeilFreeEnds
+)
+
+func ValidVeilStyle(style string) bool {
+	switch style {
+	case VeilFreeEnds, VeilLowerEcho, VeilSideEmbrace, VeilDiagonalDrift, VeilClassic:
+		return true
+	}
+	return false
 }
 
 // Preset is a named duration. IDs are stable across restarts.
@@ -182,6 +201,7 @@ type Config struct {
 	Version                 int      `json:"version"`
 	Theme                   string   `json:"theme"`
 	Background              string   `json:"background"`
+	AuroraVeilStyle         string   `json:"aurora_veil_style"`
 	ReadableText            bool     `json:"readable_text"`
 	QuickCountdown          string   `json:"quick_countdown"`
 	TrayTooltip             string   `json:"tray_tooltip"`
@@ -230,6 +250,7 @@ func Default() Config {
 		Version:             Version,
 		Theme:               DefaultTheme,
 		Background:          DefaultBackground,
+		AuroraVeilStyle:     DefaultVeilStyle,
 		QuickCountdown:      DefaultQuickCountdown,
 		TrayTooltip:         TrayTooltipNone,
 		MiniTimer:           true,
@@ -357,7 +378,8 @@ func ValidPresetID(id string) bool {
 // background, which defaults to the original solid panel. Version 14 maps
 // the retired tinted acrylic background to neutral acrylic.
 // Version 16 replaces the transparent "none" mode with acrylic and makes
-// readable bands opt-in.
+// readable bands opt-in. Version 17 adds the Aurora Veil style, defaulting to
+// Free Ends without changing the selected background.
 func Migrate(c Config) (Config, bool) {
 	if c.Version >= Version {
 		return c, false
@@ -407,6 +429,9 @@ func Migrate(c Config) (Config, bool) {
 		}
 		c.ReadableText = false
 	}
+	if c.Version < 17 {
+		c.AuroraVeilStyle = DefaultVeilStyle
+	}
 	c.Version = Version
 	return c, true
 }
@@ -433,6 +458,9 @@ func Validate(c Config) error {
 	}
 	if !ValidBackground(c.Background) {
 		return fmt.Errorf("unknown background %q", c.Background)
+	}
+	if !ValidVeilStyle(c.AuroraVeilStyle) {
+		return fmt.Errorf("unknown Aurora Veil style %q", c.AuroraVeilStyle)
 	}
 	if !ValidSound(c.SoundName) {
 		return fmt.Errorf("unknown sound %q", c.SoundName)
@@ -465,6 +493,9 @@ func Validate(c Config) error {
 // Normalize trims labels and fills a missing preset list. It is used after
 // decoding so harmless whitespace does not invalidate a config.
 func Normalize(c Config) Config {
+	if c.AuroraVeilStyle == "" {
+		c.AuroraVeilStyle = DefaultVeilStyle
+	}
 	if c.Background == "" {
 		// A v5 file edited by hand may lose the field; keep the rest of the
 		// settings instead of backing up the whole config.

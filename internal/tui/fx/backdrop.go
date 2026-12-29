@@ -16,6 +16,7 @@ type State struct {
 	Paused      bool
 	Urgent      bool
 	Celebrating bool
+	Veil        VeilFrame
 }
 
 // Backdrop paints the ambient layer behind the stage. Most implementations
@@ -40,6 +41,8 @@ func NewBackdrop(name string, seed int64, w, h int) Backdrop {
 		h = 0
 	}
 	switch name {
+	case config.BackgroundAuroraVeil:
+		return auroraVeil{}
 	case config.BackgroundStars:
 		return newStars(seed, w, h)
 	case config.BackgroundFireflies:

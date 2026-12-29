@@ -44,7 +44,8 @@ const (
 	// TypeSetBackground is additive: the hello's config carries the current
 	// background, and a TUI that receives an empty value (an older daemon) keeps
 	// the change local instead of sending a command that daemon does not know.
-	TypeSetBackground = "set_background"
+	TypeSetBackground      = "set_background"
+	TypeSetAuroraVeilStyle = "set_aurora_veil_style"
 	// TypeSetReadableText toggles the black readable-text bands used by the
 	// transparent "none" background. It is additive: the config payload's
 	// readable_text pointer tells the TUI whether the daemon knows the command.
@@ -161,6 +162,7 @@ type ConfigPayload struct {
 	Presets                 []config.Preset           `json:"presets"`
 	Theme                   string                    `json:"theme"`
 	Background              string                    `json:"background"`
+	AuroraVeilStyle         *string                   `json:"aurora_veil_style,omitempty"`
 	ReadableText            *bool                     `json:"readable_text,omitempty"`
 	QuickCountdown          *string                   `json:"quick_countdown,omitempty"`
 	TrayTooltip             *string                   `json:"tray_tooltip,omitempty"`
@@ -478,15 +480,16 @@ func NewConfigPayload(c config.Config) ConfigPayload {
 	readable := c.ReadableText
 	quick := c.QuickCountdown
 	p := ConfigPayload{
-		Presets:        append([]config.Preset(nil), c.Presets...),
-		Theme:          c.Theme,
-		Background:     EncodeBackground(c.Background),
-		ReadableText:   &readable,
-		QuickCountdown: &quick,
-		ReduceMotion:   &c.ReduceMotion,
-		Sound:          c.Sound,
-		SoundName:      c.SoundName,
-		Volume:         c.Volume,
+		Presets:         append([]config.Preset(nil), c.Presets...),
+		Theme:           c.Theme,
+		Background:      EncodeBackground(c.Background),
+		AuroraVeilStyle: &c.AuroraVeilStyle,
+		ReadableText:    &readable,
+		QuickCountdown:  &quick,
+		ReduceMotion:    &c.ReduceMotion,
+		Sound:           c.Sound,
+		SoundName:       c.SoundName,
+		Volume:          c.Volume,
 	}
 	if runtime.GOOS == "windows" {
 		settings := c.MiniTimerSettings()
@@ -680,6 +683,11 @@ func (m ClientMessage) Validate() *ErrorMessage {
 	case TypeSetBackground:
 		if !config.ValidBackground(DecodeBackground(m.Name)) {
 			return invalid(CodeInvalidBackground, fmt.Sprintf("unknown background %q", m.Name))
+		}
+		return nil
+	case TypeSetAuroraVeilStyle:
+		if !config.ValidVeilStyle(m.Name) {
+			return invalid(CodeInvalidBackground, fmt.Sprintf("unknown Aurora Veil style %q", m.Name))
 		}
 		return nil
 	case TypeSetReadableText:

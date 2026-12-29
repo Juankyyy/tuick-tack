@@ -42,6 +42,7 @@ const (
 	modalMiniTimer
 	modalSettings
 	modalSettingsAdvanced
+	modalVeilStyle
 	modalUpdate
 	modalStats
 )
@@ -112,6 +113,9 @@ const (
 	hitOpenSettings
 	hitSettingsRow
 	hitAdvancedRow
+	hitBackgroundStep
+	hitVeilStyleStep
+	hitVeilStyleApply
 	hitThemeRow
 	hitThemeApply
 	hitThemeClose
@@ -200,6 +204,7 @@ type Model struct {
 	// background, so set_background is safe to send. An older daemon leaves it
 	// empty and the TUI keeps the choice local for this session.
 	backgroundSupported bool
+	veilStyleSupported  bool
 	terminalAcrylic     bool
 	// readableSupported is true when the daemon's config carries readable_text,
 	// so set_readable_text is safe to send.
@@ -223,6 +228,7 @@ type Model struct {
 
 	modal            modalKind
 	settingsCursor   setting
+	veilStyleCursor  int
 	advancedCursor   advancedSetting
 	settingsChild    bool
 	presetCursor     int
@@ -252,6 +258,7 @@ type Model struct {
 	backdrop         fx.Backdrop
 	animTime         float64
 	backdropTime     float64
+	veil             veilAnimation
 	lastTick         time.Time
 
 	toast      string
@@ -335,6 +342,7 @@ func newModel(pipe string, now func() time.Time, seed int64) *Model {
 		connecting:  true,
 		dust:        fx.NewDust(seed, 80, 24),
 		backdrop:    fx.NewBackdrop(cfg.Background, seed, 80, 24),
+		veil:        newVeilAnimation(seed),
 		lastTick:    now(),
 		openURL:     browser.Open,
 		openPath:    explorer.ShowInFolder,
@@ -608,6 +616,7 @@ func (m *Model) handleTick() tea.Cmd {
 	if !m.cfg.ReduceMotion {
 		m.backdropTime += dt.Seconds() * backdropPace
 	}
+	m.veil.advance(dt.Seconds(), m.status(), m.cfg.ReduceMotion)
 	if !m.cfg.ReduceMotion && m.dust != nil {
 		m.dust.Update(dt.Seconds())
 	}
@@ -663,15 +672,25 @@ func (m *Model) applyConfig(cfg protocol.ConfigMessage) {
 		}
 	}
 	c := config.Config{
-		Version:        config.Version,
-		Theme:          cfg.Theme,
-		Background:     background,
-		ReadableText:   readable,
-		QuickCountdown: quickCountdown,
-		Sound:          cfg.Sound,
-		SoundName:      cfg.SoundName,
-		Volume:         cfg.Volume,
-		Presets:        append([]config.Preset(nil), cfg.Presets...),
+		Version:         config.Version,
+		Theme:           cfg.Theme,
+		Background:      background,
+		AuroraVeilStyle: m.cfg.AuroraVeilStyle,
+		ReadableText:    readable,
+		QuickCountdown:  quickCountdown,
+		Sound:           cfg.Sound,
+		SoundName:       cfg.SoundName,
+		Volume:          cfg.Volume,
+		Presets:         append([]config.Preset(nil), cfg.Presets...),
+	}
+	m.veilStyleSupported = cfg.AuroraVeilStyle != nil && config.ValidVeilStyle(*cfg.AuroraVeilStyle)
+	if m.veilStyleSupported {
+		c.AuroraVeilStyle = *cfg.AuroraVeilStyle
+	} else if !config.ValidVeilStyle(c.AuroraVeilStyle) {
+		c.AuroraVeilStyle = config.DefaultVeilStyle
+	}
+	if m.modal == modalVeilStyle && background != config.BackgroundAuroraVeil {
+		m.closeModal()
 	}
 	if !config.ValidTheme(c.Theme) {
 		c.Theme = config.DefaultTheme
@@ -711,6 +730,7 @@ func (m *Model) applyConfig(cfg protocol.ConfigMessage) {
 	m.cfg = c
 	if c.ReduceMotion {
 		m.confetti = nil
+		m.veil.frame.Ripple = 0
 	}
 	if !m.miniTimerSupported && m.modal == modalMiniTimer {
 		m.closeModal()
@@ -756,9 +776,21 @@ func (m *Model) applyConfig(cfg protocol.ConfigMessage) {
 func (m *Model) applyState(st protocol.StateMessage) {
 	first := !m.hasState
 	prev := m.state
+	prevStatus := m.status()
 	m.state = st
 	m.hasState = true
 	m.snapAt = m.now()
+	switch m.status() {
+	case engine.Idle, engine.Finished:
+		m.veil.frame.Ripple = 0
+	case engine.Running:
+		// Only an observed new start launches a wave. Joining a session,
+		// receiving another snapshot, or resuming never restarts it.
+		if !first && (prevStatus == engine.Idle || prevStatus == engine.Finished) &&
+			!m.cfg.ReduceMotion && m.backdrop != nil && m.backdrop.Name() == config.BackgroundAuroraVeil {
+			m.veil.frame.Ripple = 1
+		}
+	}
 
 	// Entering running or paused resets the timer-buttons focus to its
 	// first button, so a new countdown opens on pause and a pause on
@@ -1711,6 +1743,8 @@ func (m *Model) handleModalKey(key tea.Key) tea.Cmd {
 		return m.handleSettingsKey(key)
 	case modalSettingsAdvanced:
 		return m.handleSettingsAdvancedKey(key)
+	case modalVeilStyle:
+		return m.handleVeilStyleKey(key)
 	case modalUpdate:
 		return m.handleUpdateKey(key)
 	case modalStats:
@@ -2086,6 +2120,13 @@ func (m *Model) performHit(hit hitbox) tea.Cmd {
 			m.advancedCursor = advancedSetting(hit.index)
 			return m.changeAdvancedSetting()
 		}
+	case hitBackgroundStep:
+		m.settingsCursor = settingBackground
+		return m.changeSetting(hit.index, false)
+	case hitVeilStyleStep:
+		m.moveVeilStyle(hit.index)
+	case hitVeilStyleApply:
+		return m.applyVeilStyle()
 	case hitThemeRow:
 		if hit.index >= 0 && hit.index < len(config.Themes) {
 			m.themeCursor = hit.index
@@ -2196,7 +2237,24 @@ func (m *Model) setBackdrop(name string) {
 }
 
 func (m *Model) cycleBackground() tea.Cmd {
-	return m.changeBackground(config.NextBackground(m.cfg.Background))
+	return m.changeBackground(m.backgroundStep(1))
+}
+
+func (m *Model) backgroundStep(delta int) string {
+	count := len(config.Backgrounds)
+	for i, name := range config.Backgrounds {
+		if name != m.cfg.Background {
+			continue
+		}
+		step := (i + delta + count) % count
+		// Older daemons can understand set_background without knowing Aurora Veil.
+		if config.Backgrounds[step] == config.BackgroundAuroraVeil &&
+			m.connected && m.backgroundSupported && !m.veilStyleSupported {
+			step = (step + delta + count) % count
+		}
+		return config.Backgrounds[step]
+	}
+	return config.DefaultBackground
 }
 
 func (m *Model) backgroundLabel(name string) string {
@@ -2409,7 +2467,7 @@ func (m *Model) closeModal() {
 	case modalMiniTimer:
 		m.resetMiniTimerPreview()
 		m.leaveSettingsPanel()
-	case modalSettingsAdvanced:
+	case modalSettingsAdvanced, modalVeilStyle:
 		m.modal = modalSettings
 	case modalHelp, modalConfirmStop:
 		m.modal = modalNone

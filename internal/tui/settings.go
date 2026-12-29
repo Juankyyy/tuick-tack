@@ -226,16 +226,11 @@ func (m *Model) changeSetting(delta int, openPanel bool) tea.Cmd {
 			m.openThemes()
 		}
 	case settingBackground:
-		name := config.NextBackground(m.cfg.Background)
-		if delta < 0 {
-			for i, candidate := range config.Backgrounds {
-				if candidate == m.cfg.Background {
-					name = config.Backgrounds[(i-1+len(config.Backgrounds))%len(config.Backgrounds)]
-					break
-				}
-			}
+		if openPanel && m.cfg.Background == config.BackgroundAuroraVeil {
+			m.openVeilStyles()
+			return nil
 		}
-		return m.changeBackground(name)
+		return m.changeBackground(m.backgroundStep(delta))
 	case settingAdvanced:
 		if openPanel {
 			m.openSettingsAdvanced()
@@ -473,6 +468,11 @@ func (m *Model) drawSettingsPanel(c *canvas.Canvas, base rect, modalW, modalH in
 				c.Set(x, y, marker, markerStyle)
 			}
 			m.addHit(x, y, w, 1, line.action, line.index)
+			if line.action == hitSettingsRow && setting(line.index) == settingBackground &&
+				m.cfg.Background == config.BackgroundAuroraVeil {
+				m.addHit(valueX, y, 2, 1, hitBackgroundStep, -1)
+				m.addHit(right-1, y, 2, 1, hitBackgroundStep, 1)
+			}
 		}
 	}
 
@@ -505,6 +505,9 @@ func (m *Model) settingValue(row setting) string {
 	case settingTheme:
 		return copy.ThemeLabel(m.cfg.Theme) + " ›"
 	case settingBackground:
+		if m.cfg.Background == config.BackgroundAuroraVeil {
+			return "‹ " + m.backgroundLabel(m.cfg.Background) + " ›"
+		}
 		return m.backgroundLabel(m.cfg.Background)
 	case settingAdvanced:
 		return "›"
@@ -539,6 +542,10 @@ func (m *Model) settingsNote() string {
 		return m.quickCountdownNote()
 	case settingStartup:
 		return copy.T(copy.SettingsStartupNote)
+	case settingBackground:
+		if m.cfg.Background == config.BackgroundAuroraVeil {
+			return copy.T(copy.VeilStyleSettingsNote)
+		}
 	case settingCompletionNotifications:
 		return copy.T(copy.SettingsCompletionNote)
 	case settingTrayTooltip:

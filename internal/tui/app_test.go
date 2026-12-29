@@ -2309,8 +2309,8 @@ func TestCycleBackground(t *testing.T) {
 		t.Fatalf("default background = %q", m.cfg.Background)
 	}
 	press(m, 'b', "b")
-	if m.cfg.Background != config.BackgroundStars || m.backdrop.Name() != config.BackgroundStars {
-		t.Fatalf("b did not cycle to stars: cfg=%q backdrop=%q",
+	if m.cfg.Background != config.BackgroundAuroraVeil || m.backdrop.Name() != config.BackgroundAuroraVeil {
+		t.Fatalf("b did not cycle to Aurora Veil: cfg=%q backdrop=%q",
 			m.cfg.Background, m.backdrop.Name())
 	}
 	if !m.toastActive() {
@@ -2320,7 +2320,7 @@ func TestCycleBackground(t *testing.T) {
 	// While typing a duration, b must not steal the shortcut.
 	press(m, '5', "5")
 	press(m, 'b', "b")
-	if m.input != "5" || m.cfg.Background != config.BackgroundStars {
+	if m.input != "5" || m.cfg.Background != config.BackgroundAuroraVeil {
 		t.Fatalf("input/background changed while typing: input=%q background=%q",
 			m.input, m.cfg.Background)
 	}
@@ -2329,7 +2329,7 @@ func TestCycleBackground(t *testing.T) {
 	// Running timers can change it too.
 	applyRunning(m)
 	press(m, 'b', "b")
-	if m.cfg.Background != config.BackgroundFireflies {
+	if m.cfg.Background != config.BackgroundStars {
 		t.Fatalf("running b did not advance: %q", m.cfg.Background)
 	}
 }
@@ -2988,6 +2988,9 @@ func TestViewBackdrops(t *testing.T) {
 			cfg := config.Default()
 			cfg.Background = name
 			m.applyConfig(protocol.ConfigMessage{ConfigPayload: protocol.NewConfigPayload(cfg)})
+			m.width, m.height = 48, 22
+			assertFrame(t, m, 48, 22)
+			m.width, m.height = 80, 24
 			assertFrame(t, m, 80, 24)
 			m.width, m.height = 120, 40
 			assertFrame(t, m, 120, 40)
@@ -2997,7 +3000,7 @@ func TestViewBackdrops(t *testing.T) {
 
 func TestShowDustByBackground(t *testing.T) {
 	m, _ := testModel(80, 24)
-	for _, name := range []string{config.BackgroundAurora, config.BackgroundWaves} {
+	for _, name := range []string{config.BackgroundAurora, config.BackgroundAuroraVeil, config.BackgroundWaves} {
 		m.setBackdrop(name)
 		if !m.showDust() {
 			t.Errorf("%s should keep the ambient dust", name)
@@ -3011,6 +3014,188 @@ func TestShowDustByBackground(t *testing.T) {
 		if m.showDust() {
 			t.Errorf("%s should not add the dust field", name)
 		}
+	}
+}
+
+func TestAuroraVeilReduceMotion(t *testing.T) {
+	const w, h = 48, 22
+	m, _ := testModel(w, h)
+	m.setBackdrop(config.BackgroundAuroraVeil)
+	start, later, still := canvas.New(w, h), canvas.New(w, h), canvas.New(w, h)
+	m.drawBackdrop(start, w, h)
+	for range 20 {
+		m.veil.advance(0.1, engine.Idle, false)
+	}
+	m.drawBackdrop(later, w, h)
+	m.cfg.ReduceMotion = true
+	m.applyState(protocol.StateMessage{Status: string(engine.Finished), FinishSeq: 1})
+	for range 13 {
+		m.veil.advance(0.1, engine.Finished, true)
+	}
+	m.drawBackdrop(still, w, h)
+	changed := 0
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			if still.At(x, y) != start.At(x, y) {
+				t.Fatalf("Reduce motion did not restore the still frame at %d,%d", x, y)
+			}
+			if start.At(x, y).BG != later.At(x, y).BG {
+				changed++
+			}
+		}
+	}
+	if changed < w {
+		t.Fatalf("only %d cells changed over two seconds at compact size", changed)
+	}
+}
+
+func TestAuroraVeilOrganicGesturesVaryBySeed(t *testing.T) {
+	first, same, other := newVeilAnimation(31), newVeilAnimation(31), newVeilAnimation(72)
+	var seen [veilGestureCount]bool
+	different := false
+	for range 1000 {
+		first.advance(0.1, engine.Idle, false)
+		same.advance(0.1, engine.Idle, false)
+		other.advance(0.1, engine.Idle, false)
+		if first.frame != same.frame || first.phase != same.phase {
+			t.Fatal("equal seeds should produce the same animation")
+		}
+		different = different || first.frame.Gesture != other.frame.Gesture
+		if first.gesture.duration > 0 {
+			seen[first.gesture.kind] = true
+		}
+	}
+	if !different || seen != [veilGestureCount]bool{true, true, true, true} {
+		t.Fatalf("expected varied sequences containing every gesture; saw %v, varied: %t", seen, different)
+	}
+}
+
+func TestAuroraVeilOrganicGesturesRespectTransitions(t *testing.T) {
+	a := newVeilAnimation(31)
+	a.delay = 0
+	a.frame.Ripple = 1
+	a.advance(0.1, engine.Running, false)
+	if a.gesture.duration != 0 {
+		t.Fatal("a gesture should not start during the launch ripple")
+	}
+	a.frame.Ripple = 0
+	a.advance(0.1, engine.Running, true)
+	if a.gesture.duration != 0 {
+		t.Fatal("a gesture should not start with Reduce motion")
+	}
+	a.ambient = 1
+	a.gesture = veilGesture{kind: veilGustAndDrag, center: 0.28, direction: 1, strength: 1, duration: 2}
+	a.advance(0.1, engine.Running, false)
+	if g := a.frame.Gesture; g.Lead <= 0 || g.Follow != 0 {
+		t.Fatal("the lead should bend before the neighboring span moves")
+	}
+	a.advance(0.6, engine.Running, false)
+	if g := a.frame.Gesture; g.Lead <= 0 || g.Follow >= 0 {
+		t.Fatal("the neighbor should respond in the opposite direction")
+	}
+	a.gesture = veilGesture{kind: veilQuiet, center: 0.72, strength: 1, age: 0.6, duration: 2}
+	before := a.phase
+	a.advance(0.1, engine.Running, false)
+	if a.phase-before >= 0.04 || a.frame.Gesture.Flutter == 0 {
+		t.Fatal("a quiet spell should slow the ribbon while leaving a localized flutter")
+	}
+}
+
+func TestAuroraVeilClearsActiveGestureBeforeTimerCue(t *testing.T) {
+	for _, status := range []engine.Status{engine.Running, engine.Finished} {
+		t.Run(string(status), func(t *testing.T) {
+			a := newVeilAnimation(31)
+			a.gesture = veilGesture{kind: veilGustAndDrag, center: 0.28, direction: 1, strength: 1, age: 0.5, duration: 2}
+			a.advance(0.1, engine.Idle, false)
+			if status == engine.Running {
+				a.frame.Ripple = 1
+			}
+			ripple := a.frame.Ripple
+			a.advance(0.1, status, false)
+			if a.frame.Ripple != ripple || a.frame.Finish != 0 || a.frame.Gesture.Lead == 0 {
+				t.Fatal("the active gesture should fade before the timer cue starts")
+			}
+			a.advance(0.1, status, false)
+			if g := a.frame.Gesture; g.Lead != 0 || g.Follow != 0 || g.Flutter != 0 {
+				t.Fatal("the gesture should be invisible once the timer cue starts")
+			}
+			if (status == engine.Running && a.frame.Ripple >= ripple) ||
+				(status == engine.Finished && a.frame.Finish == 0) {
+				t.Fatal("the timer cue should start once the gesture has faded")
+			}
+		})
+	}
+}
+
+func TestAuroraVeilFollowsTimerTransitions(t *testing.T) {
+	m, clock := testModel(80, 24)
+	m.setBackdrop(config.BackgroundAuroraVeil)
+	state := func(status engine.Status) {
+		m.applyState(protocol.StateMessage{Status: string(status), DurationMS: 30000, RemainingMS: 25000})
+	}
+	tick := func(count int) {
+		for range count {
+			clock.Advance(100 * time.Millisecond)
+			m.handleTick()
+		}
+	}
+
+	state(engine.Running)
+	if m.veil.frame.Ripple != 0 {
+		t.Fatal("joining a running session should not launch a ripple")
+	}
+	state(engine.Idle)
+	state(engine.Running)
+	if m.veil.frame.Ripple != 1 {
+		t.Fatal("starting a new timer should launch one ripple")
+	}
+	tick(4)
+	ripple := m.veil.frame.Ripple
+	state(engine.Running)
+	if ripple <= 0 || ripple >= 1 || m.veil.frame.Ripple != ripple {
+		t.Fatal("a running snapshot should leave the active ripple alone")
+	}
+
+	state(engine.Paused)
+	phase := m.veil.phase
+	tick(5)
+	if m.veil.pace != 0 || m.veil.phase <= phase {
+		t.Fatal("the curtain should decelerate before coming to a stop")
+	}
+	stopped := m.veil
+	tick(4)
+	if m.veil != stopped {
+		t.Fatal("the curtain should stay suspended while paused")
+	}
+	state(engine.Running)
+	if m.veil != stopped {
+		t.Fatal("resuming should start from the suspended frame without replaying the ripple")
+	}
+	tick(20)
+	if m.veil.phase <= stopped.phase || m.veil.frame.Ripple != 0 {
+		t.Fatal("the curtain should continue moving and finish the one-shot ripple")
+	}
+
+	state(engine.Finished)
+	tick(5)
+	finish := m.veil.frame.Finish
+	state(engine.Finished)
+	if finish <= 0 || finish >= 1 || m.veil.frame.Finish != finish {
+		t.Fatal("another finished snapshot should not restart the last fold")
+	}
+	tick(8)
+	if m.veil.frame.Finish != 1 {
+		t.Fatal("the curtain should settle fully open")
+	}
+	open := m.veil
+	tick(5)
+	if m.veil != open {
+		t.Fatal("the curtain should remain suspended after the last fold")
+	}
+	state(engine.Idle)
+	tick(13)
+	if m.veil.frame.Finish != 0 || m.veil.frame.Standby != 1 {
+		t.Fatal("the curtain should return to its standby appearance")
 	}
 }
 

@@ -492,12 +492,22 @@ func TestLoadMigratesV11DropsWindowPlacement(t *testing.T) {
 	}
 }
 
+func TestMigrateV16AddsVeilStyle(t *testing.T) {
+	before := Default()
+	before.Version, before.Background, before.AuroraVeilStyle = 16, BackgroundAuroraVeil, ""
+	got, upgraded := Migrate(before)
+	if !upgraded || got.Version != Version || got.Background != before.Background || got.AuroraVeilStyle != VeilFreeEnds {
+		t.Fatalf("v16 migration did not add Free Ends and preserve the background: %+v", got)
+	}
+}
+
 func TestSaveLoadRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "config.json")
 	store := NewStore(path)
 	c := Default()
 	c.Theme = ThemeRistretto
 	c.Background = BackgroundStars
+	c.AuroraVeilStyle = VeilLowerEcho
 	c.ReadableText = true
 	c.MiniTimer = false
 	c.MiniTimerPrimaryOnly = true
@@ -519,7 +529,8 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	if got.Theme != ThemeRistretto || got.Sound || len(got.Presets) != 4 ||
-		got.Background != BackgroundStars || !got.ReadableText || got.MiniTimerSettings() != c.MiniTimerSettings() ||
+		got.Background != BackgroundStars || got.AuroraVeilStyle != VeilLowerEcho ||
+		!got.ReadableText || got.MiniTimerSettings() != c.MiniTimerSettings() ||
 		got.QuickCountdown != c.QuickCountdown || got.SoundName != SoundMarimba || got.Volume != 35 {
 		t.Fatalf("round trip mismatch: %+v", got)
 	}

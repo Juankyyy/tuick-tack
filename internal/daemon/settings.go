@@ -9,6 +9,22 @@ import (
 	"tuick-tack/internal/tui/copy"
 )
 
+func (d *Daemon) setAuroraVeilStyle(c *ipc.Session, style string) {
+	if !config.ValidVeilStyle(style) {
+		if c != nil {
+			c.Send(protocol.NewError(protocol.CodeInvalidBackground, "unknown Aurora Veil style"))
+		}
+		return
+	}
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
+	cfg := d.Config()
+	if cfg.AuroraVeilStyle != style {
+		cfg.AuroraVeilStyle = style
+		d.commitConfig(c, cfg)
+	}
+}
+
 func (d *Daemon) setTrayTooltip(c *ipc.Session, style string) {
 	if !supportsWindowsSettings || !config.ValidTrayTooltip(style) {
 		if c != nil {

@@ -63,23 +63,33 @@ func TestSetBackgroundPersists(t *testing.T) {
 		server: ipc.NewServer("", "test", nil),
 	}
 
-	d.setBackground(nil, config.BackgroundStars)
+	d.setBackground(nil, config.BackgroundAuroraVeil)
 	got := d.Config()
-	if got.Background != config.BackgroundStars {
-		t.Fatalf("background = %q, want %q", got.Background, config.BackgroundStars)
+	if got.Background != config.BackgroundAuroraVeil {
+		t.Fatalf("background = %q, want %q", got.Background, config.BackgroundAuroraVeil)
 	}
 	loaded, err := store.Load()
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if loaded.Background != config.BackgroundStars {
+	if loaded.Background != config.BackgroundAuroraVeil {
 		t.Fatalf("background not persisted: %+v", loaded)
 	}
 
 	// An invalid name is ignored instead of corrupting the config.
 	d.setBackground(nil, "neon")
-	if got := d.Config(); got.Background != config.BackgroundStars {
+	if got := d.Config(); got.Background != config.BackgroundAuroraVeil {
 		t.Fatalf("invalid background changed the config: %+v", got)
+	}
+	d.setAuroraVeilStyle(nil, config.VeilSideEmbrace)
+	d.setBackground(nil, config.BackgroundStars)
+	d.setAuroraVeilStyle(nil, "neon")
+	loaded, err = store.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if loaded.Background != config.BackgroundStars || loaded.AuroraVeilStyle != config.VeilSideEmbrace {
+		t.Fatalf("switching backgrounds should preserve the saved veil style: %+v", loaded)
 	}
 }
 

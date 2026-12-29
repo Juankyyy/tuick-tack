@@ -137,6 +137,73 @@ func TestSettingsToggleSendsQuickCountdownMode(t *testing.T) {
 	}
 }
 
+func TestSettingsAuroraVeilStylePreviewAndApply(t *testing.T) {
+	pipe := testEndpoint(t)
+	backend := &quitBackend{cmds: make(chan protocol.ClientMessage, 4)}
+	server := ipc.NewServer(pipe, "test", backend)
+	if err := server.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	client, _, err := ipc.Dial(pipe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	m, _ := testModel(48, 22)
+	m.client = client
+	cfg := config.Default()
+	cfg.Background = config.BackgroundAuroraVeil
+	m.applyConfig(protocol.NewConfig(cfg))
+	press(m, 'c', "c")
+	clickSettingsHit(t, m, hitSettingsRow, int(settingBackground))
+	if m.modal != modalVeilStyle || m.visibleVeilStyle() != config.VeilFreeEnds {
+		t.Fatal("clicking Aurora Veil should preview the saved style")
+	}
+	assertFrame(t, m, 48, 22)
+	clickSettingsHit(t, m, hitVeilStyleStep, 1)
+	if m.visibleVeilStyle() != config.VeilLowerEcho || m.cfg.AuroraVeilStyle != config.VeilFreeEnds {
+		t.Fatal("the style arrow should preview without saving")
+	}
+	press(m, tea.KeyEscape, "")
+	if m.modal != modalSettings || m.settingsCursor != settingBackground || m.visibleVeilStyle() != config.VeilFreeEnds {
+		t.Fatal("cancel should restore the saved style and focus the Background row")
+	}
+	press(m, tea.KeyEnter, "")
+	press(m, tea.KeyLeft, "")
+	if frame := assertFrame(t, m, 48, 22); !strings.Contains(frame, copy.T(copy.VeilClassic)) {
+		t.Fatal("Left from Free Ends should display Classic")
+	}
+	cmd := press(m, tea.KeyEnter, "")
+	if cmd == nil || m.modal != modalSettings {
+		t.Fatal("Enter should apply the style and return to Settings")
+	}
+	if sent, ok := cmd().(sentMsg); !ok || sent.err != nil {
+		t.Fatalf("send result = %#v", sent)
+	}
+	select {
+	case got := <-backend.cmds:
+		if got.Type != protocol.TypeSetAuroraVeilStyle || got.Name != config.VeilClassic {
+			t.Fatalf("unexpected style command: %+v", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("daemon did not receive the veil style")
+	}
+	cfg.AuroraVeilStyle = config.VeilClassic
+	m.applyConfig(protocol.NewConfig(cfg))
+	press(m, tea.KeyEnter, "")
+	if m.visibleVeilStyle() != config.VeilClassic {
+		t.Fatal("reopening the picker should show the saved style")
+	}
+	press(m, tea.KeyEscape, "")
+	assertFrame(t, m, 48, 22)
+	clickSettingsHit(t, m, hitBackgroundStep, 1)
+	if m.cfg.Background != config.BackgroundStars || m.cfg.AuroraVeilStyle != config.VeilClassic {
+		t.Fatal("the Background arrow should cycle without changing the saved style")
+	}
+}
+
 func TestSettingsUnsupportedByOldDaemon(t *testing.T) {
 	m, _ := testModel(80, 24)
 	m.applyConfig(protocol.ConfigMessage{ConfigPayload: protocol.ConfigPayload{
@@ -173,6 +240,23 @@ func TestSettingsUnsupportedByOldDaemon(t *testing.T) {
 	}
 	if platformMiniTimer && m.settingsCursor != settingMiniTimer {
 		t.Fatal("losing Mini timer support should return to its row")
+	}
+}
+
+func TestOlderDaemonSkipsAuroraVeilInBackgroundCycle(t *testing.T) {
+	m, _ := testModel(80, 24)
+	cfg := protocol.NewConfig(config.Default())
+	cfg.AuroraVeilStyle = nil
+	m.applyConfig(cfg)
+	press(m, 'b', "b")
+	if m.cfg.Background != config.BackgroundStars {
+		t.Fatal("b should skip Aurora Veil when the daemon cannot persist it")
+	}
+	press(m, 'c', "c")
+	m.settingsCursor = settingBackground
+	press(m, tea.KeyLeft, "")
+	if m.cfg.Background != config.BackgroundAurora {
+		t.Fatal("Settings should skip Aurora Veil when cycling backward too")
 	}
 }
 
@@ -303,6 +387,12 @@ func TestSettingsNavigationAndPreviews(t *testing.T) {
 	}
 
 	press(m, tea.KeyDown, "")
+	press(m, tea.KeyRight, "")
+	if m.cfg.Background != config.BackgroundAuroraVeil || m.backdrop.Name() != config.BackgroundAuroraVeil {
+		t.Fatal("Right should switch from Aurora to Aurora Veil")
+	}
+	assertFrame(t, m, 48, 22)
+	press(m, tea.KeyLeft, "")
 	press(m, tea.KeyLeft, "")
 	if m.cfg.Background != config.BackgroundAcrylic || !m.acrylicBackground() {
 		t.Fatal("Left should wrap from Aurora to Acrylic")

@@ -355,6 +355,8 @@ func TestValidate(t *testing.T) {
 		{"background", ClientMessage{Type: TypeSetBackground, Name: config.BackgroundStars}, ""},
 		{"bad background", ClientMessage{Type: TypeSetBackground, Name: "neon"}, CodeInvalidBackground},
 		{"missing background", ClientMessage{Type: TypeSetBackground}, CodeInvalidBackground},
+		{"veil style", ClientMessage{Type: TypeSetAuroraVeilStyle, Name: config.VeilLowerEcho}, ""},
+		{"bad veil style", ClientMessage{Type: TypeSetAuroraVeilStyle, Name: "neon"}, CodeInvalidBackground},
 		{"readable text", ClientMessage{Type: TypeSetReadableText, Enabled: &disabled}, ""},
 		{"readable text missing", ClientMessage{Type: TypeSetReadableText}, CodeInvalidCommand},
 		{"toggle mini timer", ClientMessage{Type: TypeToggleMiniTimer}, ""},

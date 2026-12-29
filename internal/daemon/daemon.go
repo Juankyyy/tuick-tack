@@ -664,6 +664,8 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 		d.setTheme(c, msg.Name)
 	case protocol.TypeSetBackground:
 		d.setBackground(c, protocol.DecodeBackground(msg.Name))
+	case protocol.TypeSetAuroraVeilStyle:
+		d.setAuroraVeilStyle(c, msg.Name)
 	case protocol.TypeSetReadableText:
 		if msg.Enabled != nil {
 			d.setReadableText(c, *msg.Enabled)

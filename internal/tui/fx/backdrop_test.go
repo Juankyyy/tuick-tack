@@ -3,6 +3,7 @@ package fx
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"math"
 	"testing"
 
 	"tuick-tack/internal/config"
@@ -44,6 +45,84 @@ func TestAuroraGolden(t *testing.T) {
 		if got := backdropHash(c); got != tc.want {
 			t.Errorf("%s %dx%d t=%.2f: hash %s, want %s",
 				tc.theme, tc.w, tc.h, tc.t, got, tc.want)
+		}
+	}
+}
+
+func TestAuroraVeilBendsAndTurnsAroundFixedTips(t *testing.T) {
+	const standby = 1
+	for _, tip := range []float64{0, 1} {
+		height, roll := veilPose(tip, 0, standby, 0)
+		laterHeight, laterRoll := veilPose(tip, 1.3, standby, 0)
+		if height != laterHeight || roll != laterRoll {
+			t.Errorf("tip at %.0f moved", tip)
+		}
+	}
+
+	left, leftRoll := veilPose(0.28, 0, standby, 0)
+	right, rightRoll := veilPose(0.72, 0, standby, 0)
+	laterLeft, laterLeftRoll := veilPose(0.28, 1.3, standby, 0)
+	laterRight, laterRightRoll := veilPose(0.72, 1.3, standby, 0)
+	if laterLeft <= left || laterRight >= right {
+		t.Error("the two spans should bend in opposite directions")
+	}
+	// Cosine measures how much of each face is projected onto the screen.
+	if math.Abs(math.Cos(laterLeftRoll)) >= math.Abs(math.Cos(leftRoll)) ||
+		math.Abs(math.Cos(laterRightRoll)) <= math.Abs(math.Cos(rightRoll)) {
+		t.Error("one span should turn edge-on as the other opens up")
+	}
+}
+
+func TestAuroraVeilLastFoldOpensInPlace(t *testing.T) {
+	const phase = 1.25
+	for _, u := range []float64{0, 0.28, 0.72, 1} {
+		start, _ := veilPose(u, phase, 0, 0)
+		turn, _ := veilPose(u, phase, 0, 0.5)
+		end, roll := veilPose(u, phase, 0, 1)
+		if math.Abs(end-start) > 1e-9 || math.Abs(roll) > 1e-9 {
+			t.Errorf("column %.2f should finish open at its original height", u)
+		}
+		switch u {
+		case 0, 1:
+			if turn != start {
+				t.Errorf("tip at %.0f moved during the last fold", u)
+			}
+		case 0.28:
+			if turn <= start {
+				t.Error("the left span should dip during the last fold")
+			}
+		case 0.72:
+			if turn >= start {
+				t.Error("the right span should lift during the last fold")
+			}
+		}
+	}
+}
+
+func TestAuroraVeilStylesHaveDistinctLowerCompositions(t *testing.T) {
+	for _, size := range [][2]int{{48, 22}, {80, 24}, {120, 40}} {
+		w, h := size[0], size[1]
+		pal := theme.Get(config.ThemeCatppuccin)
+		base := canvas.New(w, h)
+		fillBase(base, pal)
+		hashes := make(map[string]string)
+		for _, style := range []string{config.VeilFreeEnds, config.VeilLowerEcho, config.VeilSideEmbrace, config.VeilDiagonalDrift, config.VeilClassic} {
+			c := canvas.New(w, h)
+			auroraVeil{}.Draw(c, pal, 0, State{Veil: VeilFrame{Style: style, Standby: 1}})
+			hash := backdropHash(c)
+			if other := hashes[hash]; other != "" {
+				t.Fatalf("%dx%d: %s and %s have the same rendering", w, h, other, style)
+			}
+			hashes[hash] = style
+			lower := false
+			for y := h / 2; y < h; y++ {
+				for x := 0; x < w; x++ {
+					lower = lower || c.At(x, y) != base.At(x, y)
+				}
+			}
+			if lower == (style == config.VeilClassic) {
+				t.Errorf("%dx%d: %s painted lower cells = %t", w, h, style, lower)
+			}
 		}
 	}
 }
@@ -169,7 +248,14 @@ func TestBackdropContrast(t *testing.T) {
 					// TestSunsetHasVisibleSun.
 					limit = 0.70
 				}
-				for _, st := range []State{{Progress: 0.8}, {Progress: 1, Urgent: true}} {
+				states := []State{{Progress: 0.8}, {Progress: 1, Urgent: true}}
+				if name == config.BackgroundAuroraVeil {
+					states = append(states, State{Veil: VeilFrame{Standby: 1}},
+						State{Veil: VeilFrame{Standby: 0.5, Ripple: 0.5}},
+						State{Veil: VeilFrame{Standby: 1, Gesture: VeilGesture{Center: 0.28, Lead: 1, Follow: -0.62}}},
+						State{Veil: VeilFrame{Finish: 0.5}}, State{Veil: VeilFrame{Finish: 1}})
+				}
+				for _, st := range states {
 					c := canvas.New(120, 40)
 					NewBackdrop(name, 42, 120, 40).Draw(c, pal, 12.34, st)
 					worst := 0.0

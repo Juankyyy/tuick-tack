@@ -84,7 +84,9 @@ func (m *Model) View() tea.View {
 		m.drawContent(c, m.layout(w, h))
 		if m.modal != modalNone {
 			m.hits = m.hits[:0]
-			c.Dim(0.70)
+			if m.modal != modalVeilStyle {
+				c.Dim(0.70)
+			}
 			m.drawModal(c, rect{x: 0, y: 0, w: w, h: h})
 		}
 	}
@@ -187,6 +189,15 @@ func (m *Model) drawBackdrop(c *canvas.Canvas, w, h int) {
 		return
 	}
 	m.backdrop.Resize(w, h)
+	if m.backdrop.Name() == config.BackgroundAuroraVeil {
+		frame, phase := m.veil.frame, m.veil.phase
+		if m.cfg.ReduceMotion {
+			frame, phase = fx.VeilFrame{Standby: 1}, 0
+		}
+		frame.Style = m.visibleVeilStyle()
+		m.backdrop.Draw(c, m.pal, phase, fx.State{Veil: frame})
+		return
+	}
 	if m.cfg.ReduceMotion {
 		m.backdrop.Draw(c, m.pal, 0, fx.State{})
 		return
@@ -208,8 +219,7 @@ func (m *Model) transparentStage() bool {
 	return m.acrylicBackground() && m.terminalAcrylic
 }
 
-// showDust keeps the original 30-mote field around the quiet, particle-free
-// backgrounds. Stars, fireflies, rain, sunset and acrylic are cleaner without it.
+// showDust shares the original 30-mote field between Aurora, Aurora Veil and Tide.
 func (m *Model) showDust() bool {
 	if m.dust == nil || m.backdrop == nil {
 		return m.dust != nil
@@ -1106,6 +1116,8 @@ func (m *Model) drawModal(c *canvas.Canvas, base rect) {
 		m.drawSettings(c, base)
 	case modalSettingsAdvanced:
 		m.drawSettingsAdvanced(c, base)
+	case modalVeilStyle:
+		m.drawVeilStyles(c, base)
 	case modalUpdate:
 		m.drawUpdate(c, base)
 	case modalStats:
