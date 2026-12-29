@@ -76,7 +76,7 @@ func (m *Model) applyVeilStyle() tea.Cmd {
 func (m *Model) drawVeilStyles(c *canvas.Canvas, base rect) {
 	r := m.modalRect(base, 42, 6)
 	r.y = base.y + base.h - r.h - 1
-	m.drawOverlay(c, r, copy.T(copy.VeilStyleTitle))
+	m.drawOverlay(c, r, copy.T(copy.SettingsSectionTitle, copy.T(copy.VeilStyleTitle)))
 	center := r.x + r.w/2
 	y := r.y + 2
 	style := copy.T(veilStyles[m.veilStyleCursor].label)

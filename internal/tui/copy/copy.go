@@ -476,14 +476,21 @@ const (
 	SettingsTrayTooltipDetailed = Key("settings.traytooltip.detailed")
 	SettingsTrayTooltipNote     = Key("settings.traytooltip.note")
 	SettingsTheme               = Key("settings.theme")
+	SettingsThemeNote           = Key("settings.theme.note")
 	SettingsBackdrop            = Key("settings.backdrop")
+	SettingsBackdropNote        = Key("settings.backdrop.note")
 	SettingsReadable            = Key("settings.readable")
+	SettingsReadableNote        = Key("settings.readable.note")
 	SettingsQuickCountdown      = Key("settings.quickcountdown")
 	SettingsOpenTUI             = Key("settings.open.tui")
 	SettingsBackground          = Key("settings.background")
 	SettingsOpenTUINote         = Key("settings.open.tui.note")
 	SettingsBackgroundNote      = Key("settings.background.note")
-	SettingsHint                = Key("settings.hint")
+	SettingsMoveHint            = Key("settings.move.hint")
+	SettingsChangeHint          = Key("settings.change.hint")
+	SettingsOpenHint            = Key("settings.open.hint")
+	SettingsToggleHint          = Key("settings.toggle.hint")
+	SettingsStyleHint           = Key("settings.style.hint")
 	SettingsCloseHint           = Key("settings.close.hint")
 	SettingsUnavailable         = Key("settings.unavailable")
 	SettingsUnsupported         = Key("settings.unsupported")
@@ -495,7 +502,9 @@ const (
 	SettingsCompletionNotifications = Key("settings.completion.notifications")
 	SettingsCompletionNote          = Key("settings.completion.note")
 	SettingsAdvanced                = Key("settings.advanced")
-	SettingsAdvancedTitle           = Key("settings.advanced.title")
+	SettingsAdvancedNote            = Key("settings.advanced.note")
+	SettingsSoundNote               = Key("settings.sound.note")
+	SettingsMiniTimerNote           = Key("settings.minitimer.note")
 	SettingsBackHint                = Key("settings.back.hint")
 	NotifyCompletionTitle           = Key("notify.completion.title")
 	NotifyCompletionBody            = Key("notify.completion.body")
@@ -878,7 +887,7 @@ var texts = map[Key]string{
 	BackgroundSolid:      "Solid",
 
 	VeilStyleTitle:        "Aurora Veil · Style",
-	VeilStyleSettingsNote: "Enter opens Aurora Veil Style",
+	VeilStyleSettingsNote: "Change the look of Aurora Veil",
 	VeilStyleHint:         "←/→ preview",
 	VeilFreeEnds:          "Free Ends",
 	VeilLowerEcho:         "Lower Echo",
@@ -970,7 +979,7 @@ var texts = map[Key]string{
 	MiniTimerApplyHint:          "[Enter] apply",
 	MiniTimerUnsupported:        "Mini timer settings require a newer daemon",
 	SettingsTitle:               "Settings",
-	SettingsSectionTitle:        "Settings / %s",
+	SettingsSectionTitle:        "Settings › %s",
 	SettingsGeneral:             "GENERAL",
 	SettingsAppearance:          "APPEARANCE",
 	SettingsAlerts:              "ALERTS",
@@ -979,16 +988,23 @@ var texts = map[Key]string{
 	SettingsTrayTooltipNone:     "None",
 	SettingsTrayTooltipCompact:  "Compact",
 	SettingsTrayTooltipDetailed: "Detailed",
-	SettingsTrayTooltipNote:     "None uses the Windows tooltip.",
+	SettingsTrayTooltipNote:     "Choose what the tray icon shows on hover",
 	SettingsTheme:               "Theme",
+	SettingsThemeNote:           "Preview a color palette for the TUI",
 	SettingsBackdrop:            "Background",
+	SettingsBackdropNote:        "Choose what appears behind the timer",
 	SettingsReadable:            "Readable bands",
+	SettingsReadableNote:        "Add contrast behind text",
 	SettingsQuickCountdown:      "Quick countdown",
 	SettingsOpenTUI:             "Open TUI",
 	SettingsBackground:          "Run in background",
-	SettingsOpenTUINote:         "tuicktack 5m opens the TUI",
+	SettingsOpenTUINote:         "tuicktack 5m starts a timer in the TUI",
 	SettingsBackgroundNote:      "tuicktack 5m runs in the background",
-	SettingsHint:                "[↑/↓] Move  [←/→] Change  [Enter] Select",
+	SettingsMoveHint:            "[↑/↓] Move",
+	SettingsChangeHint:          "[←/→] Change",
+	SettingsOpenHint:            "[Enter] Open",
+	SettingsToggleHint:          "[Enter] Toggle",
+	SettingsStyleHint:           "[←/→] Change  [Enter] Style",
 	SettingsCloseHint:           "[Esc] Close",
 	SettingsUnavailable:         "Unavailable",
 	SettingsUnsupported:         "Requires a newer daemon",
@@ -1000,7 +1016,9 @@ var texts = map[Key]string{
 	SettingsCompletionNotifications: "Completion notifications",
 	SettingsCompletionNote:          "Silent toast when the TUI is unfocused",
 	SettingsAdvanced:                "Advanced",
-	SettingsAdvancedTitle:           "Settings / Appearance / Advanced",
+	SettingsAdvancedNote:            "Adjust readability and motion",
+	SettingsSoundNote:               "Choose the alarm sound and volume",
+	SettingsMiniTimerNote:           "Configure the countdown on the taskbar",
 	SettingsBackHint:                "[Esc] Back",
 	NotifyCompletionTitle:           "Countdown complete",
 	NotifyCompletionBody:            "%s has finished.",

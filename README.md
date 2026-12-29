@@ -140,7 +140,13 @@ between groups when the terminal height allows (the shortest 48×22 and 48×23 w
 compact layout) and aligned labels and values. General has Quick countdown and Start with
 Windows; Appearance has Theme, Background and Advanced (Readable bands and Reduce motion);
 Alerts has Sound and Completion notifications; Taskbar has the
-Windows mini timer. On the main screen you can also use `t` (theme picker, idle only), `v`
+Windows mini timer and tray tooltip. Settings and Advanced widen with the terminal up to
+72 columns. The footer explains the selected setting and shows the keys that apply to it.
+When they fit, the shortcuts share a line with the clickable `[Esc] Close` or `[Esc] Back`.
+A `›` after a value marks a subpanel; `Esc` or **Back** returns to
+the same row. Disabled settings show why they are unavailable when selected.
+
+On the main screen you can also use `t` (theme picker, idle only), `v`
 (sound panel), `w` (mini timer panel), `b` (cycle backgrounds), `n` (readable bands), `m`
 (mute), or `M` (toggle mini timer). The same shortcuts are listed in `?` Help.
 
@@ -148,8 +154,8 @@ Windows mini timer. On the main screen you can also use `t` (theme picker, idle 
 - **Alerts → Completion notifications** shows a silent Windows toast when the countdown
   finishes and the TUI is closed or out of focus. It defaults to Off and works with Sound muted.
 - **Appearance → Advanced → Readable bands** can be changed with any background and
-  remembers On/Off. It only takes effect with Background None; while another background is
-  selected, a note explains that condition.
+  remembers On/Off. It only takes effect with Acrylic (labeled Solid when the current
+  terminal profile does not support blur); other backgrounds show that condition in the footer.
 - **Appearance → Advanced → Reduce motion** keeps the selected background still and disables
   flashes and confetti. The countdown, progress and completion sound still work as usual.
 

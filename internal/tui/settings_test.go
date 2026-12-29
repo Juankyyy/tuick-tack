@@ -30,7 +30,7 @@ func TestSettingsPanelLayout(t *testing.T) {
 		for _, key := range []copy.Key{
 			copy.SettingsTitle, copy.SettingsGeneral, copy.SettingsQuickCountdown, copy.SettingsOpenTUI,
 			copy.SettingsOpenTUINote, copy.SettingsAppearance, copy.SettingsTheme, copy.SettingsBackdrop,
-			copy.SettingsAdvanced, copy.SoundTitle, copy.SettingsHint,
+			copy.SettingsAdvanced, copy.SoundTitle, copy.SettingsChangeHint,
 		} {
 			if !strings.Contains(frame, copy.T(key)) {
 				t.Errorf("settings at %dx%d missing %q", size[0], size[1], copy.T(key))
@@ -61,6 +61,80 @@ func TestSettingsPanelLayout(t *testing.T) {
 		if m.modal != modalNone {
 			t.Fatalf("%dx%d: Esc did not close Settings", size[0], size[1])
 		}
+	}
+}
+
+func TestSettingsFooterTracksSelectedRow(t *testing.T) {
+	m, _ := testModel(48, 22)
+	press(m, 'c', "c")
+	r := m.modalRect(rect{w: 48, h: 22}, 72, 24)
+	for _, tc := range []struct {
+		row        setting
+		background string
+		note       copy.Key
+		hint       copy.Key
+	}{
+		{settingTheme, config.BackgroundAcrylic, copy.SettingsThemeNote, copy.SettingsOpenHint},
+		{settingBackground, config.BackgroundAuroraVeil, copy.VeilStyleSettingsNote, copy.SettingsStyleHint},
+		{settingBackground, config.BackgroundAcrylic, copy.SettingsBackdropNote, copy.SettingsChangeHint},
+		{settingCompletionNotifications, config.BackgroundAcrylic, copy.SettingsCompletionNote, copy.SettingsToggleHint},
+		{settingStartup, config.BackgroundAcrylic, copy.SettingsUnsupported, ""},
+	} {
+		if !settingOnPlatform(tc.row) {
+			continue
+		}
+		m.settingsCursor = tc.row
+		m.cfg.Background = tc.background
+		frame := strings.Split(assertFrame(t, m, 48, 22), "\n")
+		hintY := r.y + r.h - 2
+		if tc.hint == copy.SettingsStyleHint {
+			hintY--
+		}
+		note := strings.TrimSpace(string([]rune(frame[hintY-1])[r.x+2 : r.x+r.w-2]))
+		hint := strings.TrimSpace(string([]rune(frame[hintY])[r.x+2 : r.x+r.w-2]))
+		hint = strings.TrimSpace(strings.TrimSuffix(hint, copy.T(copy.SettingsCloseHint)))
+		wantHint := copy.T(copy.SettingsMoveHint)
+		if tc.hint != "" {
+			wantHint += "  " + copy.T(tc.hint)
+		}
+		if note != copy.T(tc.note) || hint != wantHint {
+			t.Errorf("%s (%s): footer = %q / %q, want %q / %q",
+				copy.T(settingsRows[tc.row].label), tc.background, note, hint, copy.T(tc.note), wantHint)
+		}
+	}
+}
+
+func TestSettingsFooterReflowsWhenResized(t *testing.T) {
+	m, _ := testModel(48, 22)
+	press(m, 'c', "c")
+	m.settingsCursor = settingBackground
+	m.cfg.Background = config.BackgroundAuroraVeil
+	for _, size := range [][2]int{{48, 22}, {80, 24}, {48, 22}} {
+		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		frame := strings.Split(assertFrame(t, m, size[0], size[1]), "\n")
+		closeY := -1
+		for _, hit := range m.hits {
+			if hit.action == hitClose {
+				closeY = hit.y
+				if got := string([]rune(frame[hit.y])[hit.x : hit.x+hit.w]); got != copy.T(copy.SettingsCloseHint) {
+					t.Errorf("%dx%d: close hit covers %q", size[0], size[1], got)
+				}
+			}
+		}
+		if closeY < 1 {
+			t.Fatalf("%dx%d: missing clickable close control", size[0], size[1])
+		}
+		hintY := closeY
+		if size[0] == 48 {
+			hintY--
+		}
+		if !strings.Contains(frame[hintY], copy.T(copy.SettingsStyleHint)) {
+			t.Errorf("%dx%d: Aurora Veil shortcuts missing from row %d", size[0], size[1], hintY)
+		}
+	}
+	clickSettingsHit(t, m, hitClose, 0)
+	if m.modal != modalNone {
+		t.Fatal("clicking [Esc] Close did not close Settings")
 	}
 }
 
@@ -497,7 +571,7 @@ func TestSettingsAdditionalPreferencesLayout(t *testing.T) {
 	if !strings.Contains(advancedFrame, readableNote) || !strings.Contains(advancedFrame, readableValue) {
 		t.Fatalf("Readable bands should explain the Solid-only condition:\n%s", advancedFrame)
 	}
-	r := m.modalRect(rect{x: 0, y: 0, w: 48, h: 22}, 56, 11)
+	r := m.modalRect(rect{x: 0, y: 0, w: 48, h: 22}, 72, 11)
 	x, right := r.x+2, r.x+2+(r.w-4)-1
 	advancedScreen := strings.Split(advancedFrame, "\n")
 	for _, key := range []copy.Key{copy.SettingsReadable, copy.SettingsReduceMotion} {
@@ -520,21 +594,20 @@ func TestSettingsAdditionalPreferencesLayout(t *testing.T) {
 			t.Errorf("Advanced row %q is not aligned in the shared row layout", copy.T(key))
 		}
 	}
-	if got := strings.TrimRight(string([]rune(advancedScreen[r.y+r.h-4])[x:right+1]), " "); got != readableNote {
+	if got := strings.TrimRight(string([]rune(advancedScreen[r.y+r.h-3])[x:right+1]), " "); got != readableNote {
 		t.Errorf("Advanced note = %q, want %q", got, readableNote)
 	}
-	if row := string([]rune(advancedScreen[r.y+r.h-3])[x : right+1]); !strings.HasPrefix(row, copy.T(copy.SettingsHint)) {
+	if row := string([]rune(advancedScreen[r.y+r.h-2])[x : right+1]); !strings.Contains(row, copy.T(copy.SettingsToggleHint)) {
 		t.Errorf("Advanced hint row = %q", row)
 	}
-	if row := string([]rune(advancedScreen[r.y+r.h-2])[x : right+1]); !strings.Contains(row, copy.T(copy.SettingsBackHint)) ||
-		!strings.Contains(row, copy.T(copy.Back)) {
+	if row := string([]rune(advancedScreen[r.y+r.h-2])[x : right+1]); !strings.HasSuffix(row, copy.T(copy.SettingsBackHint)) {
 		t.Errorf("Advanced close row = %q", row)
 	}
 	if row := string([]rune(advancedScreen[r.y+r.h-1])[x : right+1]); strings.TrimSpace(row) != "" {
 		t.Errorf("Advanced bottom padding is not blank: %q", row)
 	}
-	if row := string([]rune(advancedScreen[r.y+r.h-5])[x : right+1]); strings.TrimSpace(row) != "" {
-		t.Errorf("Advanced note is not separated from the content: %q", row)
+	if row := string([]rune(advancedScreen[r.y+r.h-4])[x : right+1]); row != strings.Repeat("─", right-x+1) {
+		t.Errorf("Advanced note is missing the divider: %q", row)
 	}
 	press(m, tea.KeyDown, "")
 	if m.advancedCursor != advancedReduceMotion ||
@@ -545,14 +618,14 @@ func TestSettingsAdditionalPreferencesLayout(t *testing.T) {
 	if m.advancedCursor != advancedReadable {
 		t.Fatal("Advanced navigation should wrap to Readable bands")
 	}
-	press(m, tea.KeyEscape, "")
+	clickSettingsHit(t, m, hitClose, 0)
 	if m.modal != modalSettings || m.settingsCursor != settingAdvanced {
 		t.Fatal("Advanced did not return to its Settings row")
 	}
 }
 
 func TestSettingsLayoutColumnsAndTitleStyle(t *testing.T) {
-	for _, size := range [][2]int{{48, 22}, {48, 23}, {80, 24}, {120, 40}} {
+	for _, size := range [][2]int{{48, 22}, {48, 23}, {64, 24}, {80, 24}, {120, 40}} {
 		m, _ := testModel(size[0], size[1])
 		off := false
 		m.startup = &off
@@ -561,7 +634,7 @@ func TestSettingsLayoutColumnsAndTitleStyle(t *testing.T) {
 		frame := assertFrame(t, m, size[0], size[1])
 		screen := strings.Split(frame, "\n")
 		base := rect{x: 0, y: 0, w: size[0], h: size[1]}
-		r := m.modalRect(base, 56, 22)
+		r := m.modalRect(base, 72, 24)
 		x, innerW := r.x+2, r.w-4
 		right := x + innerW - 1
 		labelX := x + 2
@@ -597,32 +670,31 @@ func TestSettingsLayoutColumnsAndTitleStyle(t *testing.T) {
 		if rowsSeen == 0 {
 			t.Fatalf("%dx%d: no Settings rows found", size[0], size[1])
 		}
-		noteRow := string([]rune(screen[r.y+r.h-4])[x : right+1])
+		noteRow := string([]rune(screen[r.y+r.h-3])[x : right+1])
 		if got := strings.TrimRight(noteRow, " "); got != copy.T(copy.SettingsOpenTUINote) {
 			t.Errorf("%dx%d: footer note = %q, want %q", size[0], size[1], got, copy.T(copy.SettingsOpenTUINote))
 		}
-		if row := string([]rune(screen[r.y+r.h-3])[x : right+1]); !strings.HasPrefix(row, copy.T(copy.SettingsHint)) {
-			t.Errorf("%dx%d: Settings hint row = %q", size[0], size[1], row)
-		}
 		closeRow := string([]rune(screen[r.y+r.h-2])[x : right+1])
-		if !strings.Contains(closeRow, copy.T(copy.SettingsCloseHint)) || !strings.Contains(closeRow, copy.T(copy.Close)) {
-			t.Errorf("%dx%d: close row = %q", size[0], size[1], closeRow)
-		}
-		if got := x + len([]rune(strings.TrimRight(closeRow, " "))) - 1; got != right {
-			t.Errorf("%dx%d: close button ends at %d, want %d", size[0], size[1], got, right)
+		if !strings.Contains(closeRow, copy.T(copy.SettingsChangeHint)) || !strings.HasSuffix(closeRow, copy.T(copy.SettingsCloseHint)) {
+			t.Errorf("%dx%d: combined controls row = %q", size[0], size[1], closeRow)
 		}
 		if row := string([]rune(screen[r.y+r.h-1])[x : right+1]); strings.TrimSpace(row) != "" {
 			t.Errorf("%dx%d: bottom padding is not blank: %q", size[0], size[1], row)
 		}
-		if row := string([]rune(screen[r.y+r.h-5])[x : right+1]); strings.TrimSpace(row) != "" {
-			t.Errorf("%dx%d: footer note is not separated from the content: %q", size[0], size[1], row)
+		footerGap := string([]rune(screen[r.y+r.h-4])[x : right+1])
+		wantGap := strings.Repeat(" ", innerW)
+		if len(m.settingsLines()) <= r.h-7 {
+			wantGap = strings.Repeat("─", innerW)
+		}
+		if footerGap != wantGap {
+			t.Errorf("%dx%d: footer separator = %q, want %q", size[0], size[1], footerGap, wantGap)
 		}
 
 		groups := []copy.Key{copy.SettingsGeneral, copy.SettingsAppearance, copy.SettingsAlerts}
 		if platformMiniTimer {
 			groups = append(groups, copy.SettingsTaskbar)
 		}
-		compact := len(m.settingsLines()) >= r.h-6
+		compact := len(m.settingsLines()) >= r.h-5
 		previousGroup := -1
 		for _, key := range groups {
 			group := copy.T(key)
