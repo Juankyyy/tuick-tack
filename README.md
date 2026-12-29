@@ -126,6 +126,23 @@ use its own.
 
 <img src="assets/readme/settings.gif" width="656" alt="A tour of Settings, including the theme picker, Aurora Veil background, Advanced options and taskbar controls">
 
+## 🪶 Lightweight by design
+
+Tuick-Tack opens fast and uses very little CPU. With the terminal closed, it uses
+just **about 30 MiB of RAM**, even during a countdown with the taskbar mini timer visible.
+
+| Scenario | Typical CPU | Resident memory |
+|---|---:|---:|
+| Idle in the background | **0.04%** | **30 MiB** |
+| Countdown with taskbar mini timer, terminal closed | **0.16%** | **30 MiB** |
+| Countdown with Aurora Veil and Windows Terminal open | **0.60%** | **166 MiB** |
+
+The interface was ready in **0.50 seconds** with the background timer already running.
+In the last row, **58 MiB** came from Tuick-Tack and **108 MiB** from the terminal host.
+
+*Measured on one Windows 11 PC. CPU percentages are relative to total CPU capacity,
+and the TUI was unfocused when open. [See the full performance report](docs/performance.md).*
+
 <a name="faq"></a>
 
 ## ❓ FAQ
