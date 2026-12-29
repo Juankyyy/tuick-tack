@@ -178,6 +178,29 @@ func TestBackgroundCycle(t *testing.T) {
 	}
 }
 
+func TestMigrateRetiredBackgrounds(t *testing.T) {
+	for _, name := range []string{BackgroundAurora, BackgroundFireflies, BackgroundWaves, BackgroundGrid, BackgroundAuroraVeil, BackgroundStars, BackgroundRain, BackgroundAcrylic} {
+		t.Run(name, func(t *testing.T) {
+			c := Default()
+			c.Version = 17
+			c.Background = name
+			c.AuroraVeilStyle = VeilClassic
+			c.Volume = 35
+			got, changed := Migrate(c)
+			want := name
+			if !ValidBackground(name) {
+				want = BackgroundAuroraVeil
+			}
+			if !changed || got.Version != Version || got.Background != want || got.AuroraVeilStyle != VeilClassic || got.Volume != 35 {
+				t.Fatalf("migration of %q: %+v, changed=%v", name, got, changed)
+			}
+			if err := Validate(got); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestValidate(t *testing.T) {
 	base := Default()
 	tests := []struct {
@@ -287,7 +310,7 @@ func TestLoadMigratesV1(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(data), fmt.Sprintf(`"version": %d`, Version)) ||
-		!strings.Contains(string(data), `"background": "aurora"`) ||
+		!strings.Contains(string(data), `"background": "aurora_veil"`) ||
 		!strings.Contains(string(data), `"readable_text": false`) ||
 		!strings.Contains(string(data), `"quick_countdown": "open_tui"`) ||
 		!strings.Contains(string(data), `"reduce_motion": false`) ||

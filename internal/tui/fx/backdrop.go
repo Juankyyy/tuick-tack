@@ -1,8 +1,6 @@
 package fx
 
 import (
-	"math"
-
 	"tuick-tack/internal/config"
 	"tuick-tack/internal/tui/canvas"
 	"tuick-tack/internal/tui/theme"
@@ -31,7 +29,7 @@ type Backdrop interface {
 }
 
 // NewBackdrop returns the requested background. An unknown or empty name falls
-// back to the original aurora so an old or corrupt config never leaves the TUI
+// back to Aurora Veil so an old or corrupt config never leaves the TUI
 // without a background.
 func NewBackdrop(name string, seed int64, w, h int) Backdrop {
 	if w < 0 {
@@ -45,18 +43,12 @@ func NewBackdrop(name string, seed int64, w, h int) Backdrop {
 		return auroraVeil{}
 	case config.BackgroundStars:
 		return newStars(seed, w, h)
-	case config.BackgroundFireflies:
-		return newFireflies(seed, w, h)
 	case config.BackgroundRain:
 		return newRain(seed, w, h)
-	case config.BackgroundWaves:
-		return newWaves(w, h)
-	case config.BackgroundGrid:
-		return newSunset(w, h)
 	case config.BackgroundAcrylic:
 		return acrylic{}
 	default:
-		return newAurora(w, h)
+		return auroraVeil{}
 	}
 }
 
@@ -86,15 +78,6 @@ func (s State) brightness() float64 {
 	default:
 		return 1
 	}
-}
-
-// urgentPulse is 0 when the timer is calm and a slow 0..1 pulse in the last
-// ten seconds.
-func (s State) urgentPulse(t float64) float64 {
-	if !s.Urgent {
-		return 0
-	}
-	return 0.5 + 0.5*math.Sin(t*math.Pi*2)
 }
 
 func clamp01(v float64) float64 {

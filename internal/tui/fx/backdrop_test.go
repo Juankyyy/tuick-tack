@@ -22,33 +22,6 @@ func backdropHash(c *canvas.Canvas) string {
 	return hex.EncodeToString(sum.Sum(nil))
 }
 
-// TestAuroraGolden keeps the extracted aurora geometry stable at fixed sizes,
-// times and palettes. The hashes are intentionally tied to the current default
-// theme and must be recaptured when a palette changes.
-func TestAuroraGolden(t *testing.T) {
-	cases := []struct {
-		theme string
-		w, h  int
-		t     float64
-		want  string
-	}{
-		{config.ThemeCatppuccin, 80, 24, 0, "eb9e1ce062951c03107f2535e5891f941b8692ae0b88e2660af7bf8e5adca052"},
-		{config.ThemeCatppuccin, 80, 24, 12.34, "a98ec819ff0d0a342e282f30688423c99ada7f7162d384086c4d516111fd832c"},
-		{config.ThemeCatppuccin, 120, 40, 12.34, "3632d995b4d4ba4da987b0545359267766cfc332122fff75c49ac37e0884d38f"},
-		{config.ThemeCatppuccin, 120, 40, 47.6, "63b05168fe6f459208ced7569530664656546b1912ae20b7c7a2f33d835d5244"},
-		{config.ThemeRistretto, 80, 24, 12.34, "588bc36d58d76eb74bf6ddebc9a8975a06a1fea46fa0db4ff8a67db4c8291e1f"},
-	}
-	for _, tc := range cases {
-		b := NewBackdrop(config.BackgroundAurora, 1, tc.w, tc.h)
-		c := canvas.New(tc.w, tc.h)
-		b.Draw(c, theme.Get(tc.theme), tc.t, State{})
-		if got := backdropHash(c); got != tc.want {
-			t.Errorf("%s %dx%d t=%.2f: hash %s, want %s",
-				tc.theme, tc.w, tc.h, tc.t, got, tc.want)
-		}
-	}
-}
-
 func TestAuroraVeilBendsAndTurnsAroundFixedTips(t *testing.T) {
 	const standby = 1
 	for _, tip := range []float64{0, 1} {
@@ -207,11 +180,11 @@ func TestBackdropResize(t *testing.T) {
 	}
 }
 
-func TestBackdropUnknownFallsBackToAurora(t *testing.T) {
-	for _, name := range []string{"", "neon", "AURORA"} {
+func TestBackdropUnknownFallsBackToAuroraVeil(t *testing.T) {
+	for _, name := range []string{"", "neon", "AURORA", "aurora", "fireflies", "waves", "grid"} {
 		b := NewBackdrop(name, 1, 80, 24)
-		if b.Name() != config.BackgroundAurora {
-			t.Fatalf("%q fell back to %q, want aurora", name, b.Name())
+		if b.Name() != config.BackgroundAuroraVeil {
+			t.Fatalf("%q fell back to %q, want aurora veil", name, b.Name())
 		}
 	}
 }
@@ -242,12 +215,6 @@ func TestBackdropContrast(t *testing.T) {
 		for _, name := range config.Backgrounds {
 			t.Run(themeName+"/"+name, func(t *testing.T) {
 				limit := maxLuminance
-				if name == config.BackgroundGrid {
-					// The sun rim is intentionally allowed to be the one bright
-					// accent inside the backdrop; its area is checked separately in
-					// TestSunsetHasVisibleSun.
-					limit = 0.70
-				}
 				states := []State{{Progress: 0.8}, {Progress: 1, Urgent: true}}
 				if name == config.BackgroundAuroraVeil {
 					states = append(states, State{Veil: VeilFrame{Standby: 1}},

@@ -99,7 +99,7 @@ validation and QA, and would be announced separately from the Windows releases.
 | **At zero** | The selected sound at the chosen volume, an alert tray icon, and full-screen pixel-art confetti. On Windows the timer returns to idle within 30 seconds. |
 | **Sound pack** | Eight original sounds (Chime, Marimba, Digital, Deep, Pulse, Coin, Wave and Blip), loudness-matched so switching sounds does not change how loud the alert feels; 0–100% volume in 5% steps, with preview and mute. |
 | **Thirteen themes** | Catppuccin Mocha (default), Tokyo Night, Dracula, Material Palenight, Gruvbox, Nord, Everforest, Kanagawa, Rose Pine, Osaka Jade, Ristretto, Matte Black and Vantablack. Preview them in **Settings → Theme**. |
-| **Eight backgrounds** | Aurora (the original), Aurora Veil, Stars, Fireflies, Rain, Tide, Sunset and Acrylic / Solid. The daemon remembers your choice from **Settings → Background**. |
+| **Four backgrounds** | Aurora Veil, Stars, Rain and Acrylic / Solid. The daemon remembers your choice from **Settings → Background**. |
 | **Acrylic / Solid** | Shows as Acrylic when the current Windows Terminal profile supports it, or Solid otherwise. Press `n` for optional black reading bands, or use **Settings → Appearance → Advanced → Readable bands**. |
 | **Single instance** | Running the executable again focuses the open TUI; it never duplicates the daemon. |
 | **Quick countdown** | `tuicktack 5m` starts a countdown from any terminal: open the TUI in the current tab or run it in the background. Press `c` for **Settings** to choose; the default is **Open TUI**. |
@@ -311,21 +311,21 @@ at what size it opens, and the TUI adapts when you resize it. Version 13 adds
 `mini_timer_background`, preserving the original `solid` background by default. Version 14
 migrates old `tinted_acrylic` preferences to `acrylic` for the Mini timer. Version 15 defaults
 to the native tray tooltip. Version 16 replaces the TUI's `none` with `acrylic` and leaves
-reading bands off until enabled.
+reading bands off until enabled. Version 18 replaces retired backgrounds with Aurora Veil,
+preserving the selected veil style and other preferences.
 
 `readable_text` defaults to `false` and controls the black reading bands used by `acrylic`; `n`
 toggles it. `quick_countdown` defaults to `open_tui` and is changed only through the daemon's
 **Settings** panel (`c` in the TUI) or its configuration command.
 
-`background` is `aurora` (the original and default), `aurora_veil`, `stars`, `fireflies`, `rain`,
-`waves` (shown as **Tide**), `grid` (shown as **Sunset**) or `acrylic`. Press `b` in the TUI to cycle;
+`background` is `aurora_veil` (the default), `stars`, `rain` or `acrylic`. Press `b` in the TUI to cycle;
 the daemon stores the choice and every open TUI picks it up. **Aurora Veil** has a soft halo and
 two folds that bend and twist, with deeper bends in standby. Its halo widens and narrows with
 the folds, and irregular gusts, delayed bends and quiet spells vary the motion. These gestures
 are gentler during a countdown. A subtle ripple
 crosses it when a countdown starts; it eases to a stop on pause and resumes from there. At the
 finish, it makes one last turn and stays open in place. **Reduce motion** keeps the veil still.
-Aurora, Aurora Veil and Tide share the original dust field.
+Aurora Veil retains the original dust field.
 
 With **Aurora Veil** selected, press `Enter` on **Settings → Background** to open **Style**.
 Use the arrows to preview **Free Ends** (default), **Lower Echo**, **Side Embrace**, **Diagonal

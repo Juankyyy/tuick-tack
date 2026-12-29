@@ -2254,14 +2254,14 @@ func TestApplyConfig(t *testing.T) {
 	m, _ := testModel(80, 24)
 	cfg := config.Default()
 	cfg.Theme = config.ThemeDracula
-	cfg.Background = config.BackgroundGrid
+	cfg.Background = config.BackgroundRain
 	cfg.Sound = false
 	cfg.SoundName = config.SoundMarimba
 	cfg.Volume = 35
 	cfg.Presets = cfg.Presets[:1]
 	m.applyConfig(protocol.ConfigMessage{ConfigPayload: protocol.NewConfigPayload(cfg)})
 	if m.pal.Name != config.ThemeDracula || m.cfg.Sound || len(m.cfg.Presets) != 1 ||
-		m.cfg.Background != config.BackgroundGrid || m.backdrop.Name() != config.BackgroundGrid ||
+		m.cfg.Background != config.BackgroundRain || m.backdrop.Name() != config.BackgroundRain ||
 		m.cfg.SoundName != config.SoundMarimba || m.cfg.Volume != 35 {
 		t.Fatalf("config not applied: %+v", m.cfg)
 	}
@@ -2270,9 +2270,9 @@ func TestApplyConfig(t *testing.T) {
 func TestApplyConfigKeepsLocalBackgroundForOldDaemon(t *testing.T) {
 	m, _ := testModel(80, 24)
 	cfg := config.Default()
-	cfg.Background = config.BackgroundFireflies
+	cfg.Background = config.BackgroundStars
 	m.applyConfig(protocol.ConfigMessage{ConfigPayload: protocol.NewConfigPayload(cfg)})
-	if !m.backgroundSupported || m.backdrop.Name() != config.BackgroundFireflies {
+	if !m.backgroundSupported || m.backdrop.Name() != config.BackgroundStars {
 		t.Fatalf("background not applied: supported=%v name=%q",
 			m.backgroundSupported, m.backdrop.Name())
 	}
@@ -2284,12 +2284,12 @@ func TestApplyConfigKeepsLocalBackgroundForOldDaemon(t *testing.T) {
 	if m.backgroundSupported {
 		t.Fatal("a missing background should mark the daemon as unsupported")
 	}
-	if m.cfg.Background != config.BackgroundFireflies ||
-		m.backdrop.Name() != config.BackgroundFireflies {
+	if m.cfg.Background != config.BackgroundStars ||
+		m.backdrop.Name() != config.BackgroundStars {
 		t.Fatalf("missing background reset the local choice: %+v", m.cfg)
 	}
 
-	// A malformed non-empty value falls back to aurora but still marks the
+	// A malformed non-empty value falls back to Aurora Veil but still marks the
 	// daemon as capable: the field is present, so set_background can be sent.
 	m.applyConfig(protocol.ConfigMessage{ConfigPayload: protocol.ConfigPayload{
 		Theme: config.ThemeCatppuccin, Background: "neon", Sound: true,
@@ -2305,12 +2305,12 @@ func TestApplyConfigKeepsLocalBackgroundForOldDaemon(t *testing.T) {
 
 func TestCycleBackground(t *testing.T) {
 	m, _ := testModel(80, 24)
-	if m.cfg.Background != config.BackgroundAurora {
+	if m.cfg.Background != config.BackgroundAuroraVeil {
 		t.Fatalf("default background = %q", m.cfg.Background)
 	}
 	press(m, 'b', "b")
-	if m.cfg.Background != config.BackgroundAuroraVeil || m.backdrop.Name() != config.BackgroundAuroraVeil {
-		t.Fatalf("b did not cycle to Aurora Veil: cfg=%q backdrop=%q",
+	if m.cfg.Background != config.BackgroundStars || m.backdrop.Name() != config.BackgroundStars {
+		t.Fatalf("b did not cycle to Stars: cfg=%q backdrop=%q",
 			m.cfg.Background, m.backdrop.Name())
 	}
 	if !m.toastActive() {
@@ -2320,7 +2320,7 @@ func TestCycleBackground(t *testing.T) {
 	// While typing a duration, b must not steal the shortcut.
 	press(m, '5', "5")
 	press(m, 'b', "b")
-	if m.input != "5" || m.cfg.Background != config.BackgroundAuroraVeil {
+	if m.input != "5" || m.cfg.Background != config.BackgroundStars {
 		t.Fatalf("input/background changed while typing: input=%q background=%q",
 			m.input, m.cfg.Background)
 	}
@@ -2329,7 +2329,7 @@ func TestCycleBackground(t *testing.T) {
 	// Running timers can change it too.
 	applyRunning(m)
 	press(m, 'b', "b")
-	if m.cfg.Background != config.BackgroundStars {
+	if m.cfg.Background != config.BackgroundRain {
 		t.Fatalf("running b did not advance: %q", m.cfg.Background)
 	}
 }
@@ -2428,7 +2428,7 @@ func TestAcrylicFallbackAndReadableHint(t *testing.T) {
 			t.Fatalf("%dx%d hint should disappear once bands are enabled", w, h)
 		}
 		cfg.ReadableText = false
-		cfg.Background = config.BackgroundAurora
+		cfg.Background = config.BackgroundAuroraVeil
 		m.applyConfig(protocol.NewConfig(cfg))
 		if plain := assertFrame(t, m, w, h); strings.Contains(plain, hint) {
 			t.Fatalf("%dx%d hint should only appear with Acrylic", w, h)
@@ -2555,7 +2555,7 @@ func TestViewNeverSetsTerminalColors(t *testing.T) {
 		t.Fatalf("none changed terminal colors: bg=%v fg=%v",
 			v.BackgroundColor, v.ForegroundColor)
 	}
-	cfg.Background = config.BackgroundAurora
+	cfg.Background = config.BackgroundAuroraVeil
 	m.applyConfig(protocol.ConfigMessage{ConfigPayload: protocol.NewConfigPayload(cfg)})
 	if v := m.View(); v.BackgroundColor != nil || v.ForegroundColor != nil {
 		t.Fatalf("returning to a themed background changed terminal colors: bg=%v fg=%v",
@@ -2621,7 +2621,7 @@ func TestLightStagePalette(t *testing.T) {
 	}
 	m.termBGKnown = true
 	cfg := config.Default()
-	cfg.Background = config.BackgroundAurora
+	cfg.Background = config.BackgroundAuroraVeil
 	m.applyConfig(protocol.ConfigMessage{ConfigPayload: protocol.NewConfigPayload(cfg)})
 	if got := m.stageInk(m.pal.Text, stageTextContrast); got != m.pal.Text {
 		t.Fatalf("a themed backdrop changed the stage palette: %+v", got)
@@ -2794,13 +2794,13 @@ func TestReadableBandsOnlyWithAcrylic(t *testing.T) {
 	// A themed backdrop never gets readable bands, even when enabled.
 	cfg := config.Default()
 	cfg.ReadableText = true
-	cfg.Background = config.BackgroundAurora
+	cfg.Background = config.BackgroundAuroraVeil
 	m.applyConfig(protocol.ConfigMessage{ConfigPayload: protocol.NewConfigPayload(cfg)})
 	c = canvas.New(80, 24)
 	m.drawContent(c, m.layout(80, 24))
 	for y := 0; y < c.H; y++ {
 		if rowHasBand(c, y) {
-			t.Fatalf("aurora should not paint a black band on row %d", y)
+			t.Fatalf("aurora veil should not paint a black band on row %d", y)
 		}
 	}
 }
@@ -3000,15 +3000,14 @@ func TestViewBackdrops(t *testing.T) {
 
 func TestShowDustByBackground(t *testing.T) {
 	m, _ := testModel(80, 24)
-	for _, name := range []string{config.BackgroundAurora, config.BackgroundAuroraVeil, config.BackgroundWaves} {
+	for _, name := range []string{config.BackgroundAuroraVeil} {
 		m.setBackdrop(name)
 		if !m.showDust() {
 			t.Errorf("%s should keep the ambient dust", name)
 		}
 	}
 	for _, name := range []string{
-		config.BackgroundAcrylic, config.BackgroundStars, config.BackgroundFireflies,
-		config.BackgroundRain, config.BackgroundGrid,
+		config.BackgroundAcrylic, config.BackgroundStars, config.BackgroundRain,
 	} {
 		m.setBackdrop(name)
 		if m.showDust() {

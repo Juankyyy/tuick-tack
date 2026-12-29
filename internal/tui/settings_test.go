@@ -255,7 +255,7 @@ func TestOlderDaemonSkipsAuroraVeilInBackgroundCycle(t *testing.T) {
 	press(m, 'c', "c")
 	m.settingsCursor = settingBackground
 	press(m, tea.KeyLeft, "")
-	if m.cfg.Background != config.BackgroundAurora {
+	if m.cfg.Background != config.BackgroundAcrylic {
 		t.Fatal("Settings should skip Aurora Veil when cycling backward too")
 	}
 }
@@ -388,14 +388,14 @@ func TestSettingsNavigationAndPreviews(t *testing.T) {
 
 	press(m, tea.KeyDown, "")
 	press(m, tea.KeyRight, "")
-	if m.cfg.Background != config.BackgroundAuroraVeil || m.backdrop.Name() != config.BackgroundAuroraVeil {
-		t.Fatal("Right should switch from Aurora to Aurora Veil")
+	if m.cfg.Background != config.BackgroundStars || m.backdrop.Name() != config.BackgroundStars {
+		t.Fatal("Right should switch from Aurora Veil to Stars")
 	}
 	assertFrame(t, m, 48, 22)
 	press(m, tea.KeyLeft, "")
 	press(m, tea.KeyLeft, "")
 	if m.cfg.Background != config.BackgroundAcrylic || !m.acrylicBackground() {
-		t.Fatal("Left should wrap from Aurora to Acrylic")
+		t.Fatal("Left should wrap from Aurora Veil to Acrylic")
 	}
 	press(m, tea.KeyDown, "")
 	press(m, tea.KeyEnter, "")

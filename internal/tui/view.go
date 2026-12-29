@@ -219,14 +219,13 @@ func (m *Model) transparentStage() bool {
 	return m.acrylicBackground() && m.terminalAcrylic
 }
 
-// showDust shares the original 30-mote field between Aurora, Aurora Veil and Tide.
+// showDust retains the original 30-mote field for Aurora Veil.
 func (m *Model) showDust() bool {
 	if m.dust == nil || m.backdrop == nil {
 		return m.dust != nil
 	}
 	switch m.backdrop.Name() {
-	case config.BackgroundAcrylic, config.BackgroundStars, config.BackgroundFireflies,
-		config.BackgroundRain, config.BackgroundGrid:
+	case config.BackgroundAcrylic, config.BackgroundStars, config.BackgroundRain:
 		return false
 	default:
 		return true
@@ -255,7 +254,7 @@ func (m *Model) drawFlash(c *canvas.Canvas) {
 			if !cell.HasBG {
 				continue
 			}
-			// Keep the glyph: stars, fireflies and rain paint a foreground
+			// Keep the glyph: stars and rain paint a foreground
 			// over the background, and the flash must not erase them.
 			c.Set(x, y, cell.Ch, canvas.Bg(theme.Lerp(cell.BG, m.pal.Text, flash)))
 		}

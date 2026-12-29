@@ -171,8 +171,8 @@ func TestBackgroundCopyCoversConfig(t *testing.T) {
 	if got, want := T(ToastBackground, BackgroundName(config.BackgroundStars)), "Stars background"; got != want {
 		t.Errorf("ToastBackground = %q, want %q", got, want)
 	}
-	if got := BackgroundName(config.BackgroundGrid); got != "Sunset" {
-		t.Errorf("BackgroundName(grid) = %q, want Sunset", got)
+	if got := BackgroundName(config.BackgroundGrid); got != "Aurora Veil" {
+		t.Errorf("BackgroundName(grid) = %q, want Aurora Veil", got)
 	}
 }
 

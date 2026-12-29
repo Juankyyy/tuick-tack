@@ -368,13 +368,9 @@ const (
 	ToastUpToDate    = Key("toast.update.uptodate")
 	ToastQuitting    = Key("toast.quitting")
 
-	BackgroundAurora     = Key("background.aurora")
 	BackgroundAuroraVeil = Key("background.aurora_veil")
 	BackgroundStars      = Key("background.stars")
-	BackgroundFireflies  = Key("background.fireflies")
 	BackgroundRain       = Key("background.rain")
-	BackgroundWaves      = Key("background.waves")
-	BackgroundGrid       = Key("background.grid")
 	BackgroundAcrylic    = Key("background.acrylic")
 	BackgroundSolid      = Key("background.solid")
 
@@ -875,13 +871,9 @@ var texts = map[Key]string{
 	ToastUpToDate:    "Up to date (latest %s)",
 	ToastQuitting:    "Closing Tuick-Tack…",
 
-	BackgroundAurora:     "Aurora",
 	BackgroundAuroraVeil: "Aurora Veil",
 	BackgroundStars:      "Stars",
-	BackgroundFireflies:  "Fireflies",
 	BackgroundRain:       "Rain",
-	BackgroundWaves:      "Tide",
-	BackgroundGrid:       "Sunset",
 	BackgroundAcrylic:    "Acrylic",
 	BackgroundSolid:      "Solid",
 
@@ -1179,24 +1171,18 @@ func T(key Key, args ...any) string {
 }
 
 // BackgroundName returns the display name of a background ID. Unknown IDs fall
-// back to the original aurora so the toast always has a label.
+// back to Aurora Veil so the toast always has a label.
 func BackgroundName(name string) string {
 	switch name {
 	case config.BackgroundAuroraVeil:
 		return T(BackgroundAuroraVeil)
 	case config.BackgroundStars:
 		return T(BackgroundStars)
-	case config.BackgroundFireflies:
-		return T(BackgroundFireflies)
 	case config.BackgroundRain:
 		return T(BackgroundRain)
-	case config.BackgroundWaves:
-		return T(BackgroundWaves)
-	case config.BackgroundGrid:
-		return T(BackgroundGrid)
 	case config.BackgroundAcrylic:
 		return T(BackgroundAcrylic)
 	default:
-		return T(BackgroundAurora)
+		return T(BackgroundAuroraVeil)
 	}
 }

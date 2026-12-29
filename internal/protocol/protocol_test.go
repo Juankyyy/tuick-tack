@@ -95,7 +95,7 @@ func TestStateWithoutDeadline(t *testing.T) {
 func TestHelloAndConfigRoundTrip(t *testing.T) {
 	c := config.Default()
 	c.Theme = config.ThemeVantablack
-	c.Background = config.BackgroundWaves
+	c.Background = config.BackgroundRain
 	c.ReadableText = false
 	c.QuickCountdown = config.QuickCountdownBackground
 	upd := &UpdatePayload{Latest: "v0.2.0", URL: "https://github.com/Juankyyy/tuick-tack/releases/tag/v0.2.0", Notes: "## What's new\n\n- Faster\n"}
@@ -107,7 +107,7 @@ func TestHelloAndConfigRoundTrip(t *testing.T) {
 	}
 	h, ok := back.(HelloMessage)
 	if !ok || h.Protocol != Version || h.Config.Theme != config.ThemeVantablack ||
-		h.Config.Background != config.BackgroundWaves ||
+		h.Config.Background != config.BackgroundRain ||
 		h.Config.ReadableText == nil || *h.Config.ReadableText ||
 		h.Config.QuickCountdown == nil || *h.Config.QuickCountdown != config.QuickCountdownBackground ||
 		len(h.Config.Presets) != 3 || h.Config.SoundName != c.SoundName ||
@@ -124,7 +124,7 @@ func TestHelloAndConfigRoundTrip(t *testing.T) {
 	}
 	cm, ok := back.(ConfigMessage)
 	if !ok || cm.Sound != c.Sound || len(cm.Presets) != 3 ||
-		cm.Background != config.BackgroundWaves ||
+		cm.Background != config.BackgroundRain ||
 		cm.SoundName != c.SoundName || cm.Volume != c.Volume {
 		t.Fatalf("unexpected config: %#v", back)
 	}

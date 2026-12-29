@@ -18,7 +18,7 @@ import (
 
 const (
 	// Version is the schema version understood by this build.
-	Version = 17
+	Version = 18
 	// MaxPresets is the maximum number of stored presets.
 	MaxPresets = 16
 	// MinSeconds and MaxSeconds bound a preset or countdown.
@@ -130,20 +130,14 @@ const (
 	BackgroundGrid       = "grid"
 	BackgroundAcrylic    = "acrylic"
 
-	DefaultBackground = BackgroundAurora
+	DefaultBackground = BackgroundAuroraVeil
 )
 
-// Backgrounds lists the supported backgrounds in cycle order. Aurora is the
-// original background and stays first so the familiar look is always one step
-// away.
+// Backgrounds lists the supported backgrounds in cycle order.
 var Backgrounds = []string{
-	BackgroundAurora,
 	BackgroundAuroraVeil,
 	BackgroundStars,
-	BackgroundFireflies,
 	BackgroundRain,
-	BackgroundWaves,
-	BackgroundGrid,
 	BackgroundAcrylic,
 }
 
@@ -379,7 +373,8 @@ func ValidPresetID(id string) bool {
 // the retired tinted acrylic background to neutral acrylic.
 // Version 16 replaces the transparent "none" mode with acrylic and makes
 // readable bands opt-in. Version 17 adds the Aurora Veil style, defaulting to
-// Free Ends without changing the selected background.
+// Free Ends without changing the selected background. Version 18 replaces
+// retired backgrounds with Aurora Veil.
 func Migrate(c Config) (Config, bool) {
 	if c.Version >= Version {
 		return c, false
@@ -431,6 +426,12 @@ func Migrate(c Config) (Config, bool) {
 	}
 	if c.Version < 17 {
 		c.AuroraVeilStyle = DefaultVeilStyle
+	}
+	if c.Version < 18 {
+		switch c.Background {
+		case BackgroundAurora, BackgroundFireflies, BackgroundWaves, BackgroundGrid:
+			c.Background = DefaultBackground
+		}
 	}
 	c.Version = Version
 	return c, true
