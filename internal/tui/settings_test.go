@@ -501,12 +501,9 @@ func TestSettingsNavigationAndPreviews(t *testing.T) {
 			t.Fatal("click did not open Mini timer")
 		}
 		clickSettingsHit(t, m, hitMiniTimerThemeStep, 1)
-		if !m.miniTimerPreview || m.miniTimerThemeName() != config.Themes[0] || m.cfg.MiniTimerTheme != "" {
-			t.Fatal("the theme arrow should preview without applying")
-		}
 		clickSettingsHit(t, m, hitClose, 0)
-		if m.modal != modalSettings || m.settingsCursor != settingMiniTimer || m.miniTimerPreview {
-			t.Fatal("Mini timer Back should clear the preview and restore Settings focus")
+		if m.modal != modalSettings || m.settingsCursor != settingMiniTimer {
+			t.Fatal("Mini timer Back should restore Settings focus")
 		}
 	}
 }

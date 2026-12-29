@@ -152,6 +152,7 @@ type ClientMessage struct {
 	Volume       *int            `json:"volume,omitempty"`
 	Enabled      *bool           `json:"enabled,omitempty"`
 	FocusSeq     uint64          `json:"focus_seq,omitempty"`
+	RequestSeq   uint64          `json:"request_seq,omitempty"`
 	MiniTimer    *MiniTimerPatch `json:"mini_timer,omitempty"`
 	Force        bool            `json:"force,omitempty"`
 }
@@ -172,6 +173,7 @@ type ConfigPayload struct {
 	SoundName               string                    `json:"sound_name"`
 	Volume                  int                       `json:"volume"`
 	MiniTimer               *config.MiniTimerSettings `json:"mini_timer,omitempty"`
+	MiniTimerThemeConfirm   bool                      `json:"mini_timer_theme_confirm,omitempty"`
 }
 
 // MiniTimerPatch changes only the settings the client edited.
@@ -393,6 +395,8 @@ func (StateMessage) isServerMessage() {}
 type ConfigMessage struct {
 	Type string `json:"type"`
 	ConfigPayload
+	RequestSeq    uint64 `json:"request_seq,omitempty"`
+	RequestFailed bool   `json:"request_failed,omitempty"`
 }
 
 func (ConfigMessage) isServerMessage() {}
@@ -494,6 +498,7 @@ func NewConfigPayload(c config.Config) ConfigPayload {
 	if runtime.GOOS == "windows" {
 		settings := c.MiniTimerSettings()
 		p.MiniTimer = &settings
+		p.MiniTimerThemeConfirm = true
 		p.CompletionNotifications = &c.CompletionNotifications
 		p.TrayTooltip = &c.TrayTooltip
 	}

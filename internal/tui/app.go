@@ -109,7 +109,7 @@ const (
 	hitSoundClose
 	hitMiniTimerRow
 	hitMiniTimerThemeStep
-	hitMiniTimerThemeApply
+	hitMiniTimerStep
 	hitOpenSettings
 	hitSettingsRow
 	hitAdvancedRow
@@ -170,6 +170,12 @@ type serverEventMsg struct {
 }
 
 type sentMsg struct{ err error }
+type miniTimerThemeSentMsg struct {
+	name string
+	err  error
+	seq  uint64
+}
+type miniTimerQuitTimeoutMsg struct{ seq uint64 }
 
 type tickMsg time.Time
 
@@ -237,9 +243,18 @@ type Model struct {
 	soundCursor      int
 	miniTimerRow     int
 	miniTimerTheme   int
-	miniTimerPreview bool
+	miniTimerPending bool
+	miniTimerSending bool
+	miniTimerSeq     uint64
+	miniTimerAck     uint64
+	miniTimerConfirm bool
+	miniTimerQuit    bool
+	miniTimerQuitAll bool
+	miniTimerQuitSeq uint64
 	form             formState
 	deleteTarget     config.Preset
+
+	miniTimerInFlight string
 
 	// Theme picker state. themeOriginal is the persisted theme the picker
 	// restores on cancel; m.pal previews themeCursor without writing config.
@@ -402,6 +417,18 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.showToast(copy.T(copy.DaemonLost))
 		}
 		return m, nil
+	case miniTimerThemeSentMsg:
+		return m, m.miniTimerThemeSent(msg)
+	case miniTimerQuitTimeoutMsg:
+		if m.miniTimerQuit && msg.seq == m.miniTimerQuitSeq {
+			m.miniTimerQuit = false
+			// An in-progress pipe write still owns the send slot.
+			if !m.miniTimerSending {
+				m.resetMiniTimerTheme()
+			}
+			m.showToast(copy.T(copy.MiniTimerSaveTimeout))
+		}
+		return m, nil
 	case quitAllTimeoutMsg:
 		if !m.quitting {
 			return m, nil
@@ -477,6 +504,8 @@ func (m *Model) handleConnected(msg connectedMsg) tea.Cmd {
 		return tea.Batch(quitDaemonIfRunning(m.pipe), quitAllTimeoutCmd())
 	}
 	if msg.err != nil {
+		m.resetMiniTimerTheme()
+		m.miniTimerQuit = false
 		m.connected = false
 		m.connecting = false
 		m.checkingUpdate = false
@@ -516,6 +545,8 @@ func (m *Model) handleConnected(msg connectedMsg) tea.Cmd {
 
 func (m *Model) handleServerEvent(msg serverEventMsg) tea.Cmd {
 	if msg.err != nil {
+		m.resetMiniTimerTheme()
+		m.miniTimerQuit = false
 		if m.client != nil {
 			_ = m.client.Close()
 			m.client = nil
@@ -545,9 +576,19 @@ func (m *Model) handleServerEvent(msg serverEventMsg) tea.Cmd {
 		}
 	case protocol.ConfigMessage:
 		m.applyConfig(ev)
+		if cmd := m.confirmMiniTimerTheme(ev); cmd != nil {
+			if m.client == nil {
+				return cmd
+			}
+			return tea.Batch(readCmd(m.client), cmd)
+		}
 	case protocol.StartupMessage:
 		m.startup = &ev.Enabled
 	case protocol.ErrorMessage:
+		if m.miniTimerPending && !m.miniTimerConfirm && (ev.Code == protocol.CodeConfigWrite || ev.Code == protocol.CodeInvalidTheme || ev.Code == protocol.CodeInvalidCommand) {
+			m.resetMiniTimerTheme()
+			m.miniTimerQuit = false
+		}
 		switch {
 		case m.modal == modalStats:
 			m.modal = modalNone
@@ -722,6 +763,7 @@ func (m *Model) applyConfig(cfg protocol.ConfigMessage) {
 		c.CompletionNotifications = *cfg.CompletionNotifications
 	}
 	m.miniTimerSupported = platformMiniTimer && cfg.MiniTimer != nil
+	m.miniTimerConfirm = cfg.MiniTimerThemeConfirm
 	m.miniTimerBackgroundSupported = false
 	if m.miniTimerSupported {
 		c.SetMiniTimerSettings(*cfg.MiniTimer)
@@ -735,7 +777,7 @@ func (m *Model) applyConfig(cfg protocol.ConfigMessage) {
 	if !m.miniTimerSupported && m.modal == modalMiniTimer {
 		m.closeModal()
 	}
-	if !m.miniTimerPreview {
+	if !m.miniTimerPending {
 		m.miniTimerTheme = miniTimerThemeIndex(c.MiniTimerTheme)
 	}
 	if m.modal == modalTheme {
@@ -1331,8 +1373,6 @@ func (m *Model) startCelebration(short bool) {
 		switch m.modal {
 		case modalTheme:
 			m.closeThemes()
-		case modalMiniTimer:
-			m.resetMiniTimerPreview()
 		}
 		// Do not close the sound panel through closeSound here: the daemon
 		// has just started playing the completion sound.
@@ -1458,11 +1498,17 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	text := key.Text
 
 	if quitAllRequested(key) && !m.typingPresetName() {
+		if m.miniTimerPending {
+			return m.deferMiniTimerQuit(true)
+		}
 		return m.quitAll()
 	}
 
 	if m.compact() {
 		if text == "q" {
+			if m.miniTimerPending {
+				return m.deferMiniTimerQuit(false)
+			}
 			m.Close()
 			return tea.Quit
 		}
@@ -1483,6 +1529,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			return m.handleModalKey(key)
 		}
 		if text == "q" {
+			if m.miniTimerPending {
+				return m.deferMiniTimerQuit(false)
+			}
 			m.Close()
 			return tea.Quit
 		}
@@ -2106,14 +2155,12 @@ func (m *Model) performHit(hit hitbox) tea.Cmd {
 	case hitSoundClose:
 		return m.closeSound()
 	case hitMiniTimerRow:
-		m.resetMiniTimerPreview()
 		m.miniTimerRow = hit.index
-		if hit.index != miniTimerThemeRow {
-			return m.changeMiniTimerRow()
-		}
+		return m.changeMiniTimerRow()
 	case hitMiniTimerThemeStep:
-		m.previewMiniTimerTheme(hit.index)
-	case hitMiniTimerThemeApply:
+		return m.stepMiniTimerTheme(hit.index)
+	case hitMiniTimerStep:
+		m.miniTimerRow = hit.index
 		return m.changeMiniTimerRow()
 	case hitOpenSettings:
 		m.openSettings()
@@ -2472,7 +2519,6 @@ func (m *Model) confirmDelete() tea.Cmd {
 func (m *Model) closeModal() {
 	switch m.modal {
 	case modalMiniTimer:
-		m.resetMiniTimerPreview()
 		m.leaveSettingsPanel()
 	case modalSettingsAdvanced, modalVeilStyle:
 		m.modal = modalSettings

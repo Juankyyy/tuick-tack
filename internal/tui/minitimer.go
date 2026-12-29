@@ -36,11 +36,17 @@ func (m *Model) openMiniTimer() {
 	m.settingsChild = m.modal == modalSettings
 	m.modal = modalMiniTimer
 	m.miniTimerRow = miniTimerEnabledRow
-	m.resetMiniTimerPreview()
+	if !m.miniTimerPending {
+		m.miniTimerTheme = miniTimerThemeIndex(m.cfg.MiniTimerTheme)
+	}
 }
 
-func (m *Model) resetMiniTimerPreview() {
-	m.miniTimerPreview = false
+func (m *Model) resetMiniTimerTheme() {
+	m.miniTimerPending = false
+	m.miniTimerSending = false
+	m.miniTimerInFlight = ""
+	m.miniTimerSeq++
+	m.miniTimerAck = 0
 	m.miniTimerTheme = miniTimerThemeIndex(m.cfg.MiniTimerTheme)
 }
 
@@ -69,7 +75,6 @@ func (m *Model) handleMiniTimerKey(key tea.Key) tea.Cmd {
 		if key.Code == tea.KeyUp {
 			delta = -1
 		}
-		m.resetMiniTimerPreview()
 		m.miniTimerRow = (m.miniTimerRow + delta + miniTimerRows) % miniTimerRows
 	case key.Code == tea.KeyLeft || key.Code == tea.KeyRight:
 		if m.miniTimerRow == miniTimerThemeRow {
@@ -77,8 +82,7 @@ func (m *Model) handleMiniTimerKey(key tea.Key) tea.Cmd {
 			if key.Code == tea.KeyLeft {
 				delta = -1
 			}
-			m.previewMiniTimerTheme(delta)
-			return nil
+			return m.stepMiniTimerTheme(delta)
 		}
 		return m.changeMiniTimerRow()
 	case key.Code == tea.KeyEnter || key.Code == tea.KeySpace:
@@ -89,11 +93,118 @@ func (m *Model) handleMiniTimerKey(key tea.Key) tea.Cmd {
 	return nil
 }
 
-func (m *Model) previewMiniTimerTheme(delta int) {
+func (m *Model) stepMiniTimerTheme(delta int) tea.Cmd {
+	if !m.connected || m.client == nil || !m.miniTimerSupported {
+		m.showToast(copy.T(copy.ErrorOffline))
+		return nil
+	}
+	if !m.miniTimerConfirm {
+		m.showToast(copy.T(copy.MiniTimerUnsupported))
+		return nil
+	}
 	count := len(config.Themes) + 1
 	m.miniTimerRow = miniTimerThemeRow
 	m.miniTimerTheme = (m.miniTimerTheme + delta + count) % count
-	m.miniTimerPreview = true
+	m.miniTimerPending = true
+	if m.miniTimerSending {
+		return nil
+	}
+	return m.sendMiniTimerTheme()
+}
+
+// Serialize theme writes so rapid key presses cannot arrive out of order.
+func (m *Model) sendMiniTimerTheme() tea.Cmd {
+	name := m.miniTimerThemeName()
+	client := m.client
+	m.miniTimerSending = true
+	m.miniTimerInFlight = name
+	m.miniTimerSeq++
+	seq := m.miniTimerSeq
+	return func() tea.Msg {
+		err := client.Send(protocol.ClientMessage{
+			Type: protocol.TypeSetMiniTimer, RequestSeq: seq, MiniTimer: &protocol.MiniTimerPatch{Theme: &name},
+		})
+		return miniTimerThemeSentMsg{name: name, err: err, seq: seq}
+	}
+}
+
+func (m *Model) miniTimerThemeSent(msg miniTimerThemeSentMsg) tea.Cmd {
+	if !m.miniTimerSending || msg.seq != m.miniTimerSeq {
+		return nil
+	}
+	m.miniTimerSending = false
+	if msg.err != nil || !m.connected || m.client == nil {
+		m.resetMiniTimerTheme()
+		m.miniTimerQuit = false
+		m.showToast(copy.T(copy.DaemonLost))
+		return nil
+	}
+	if m.miniTimerPending && msg.name != m.miniTimerThemeName() {
+		return m.sendMiniTimerTheme()
+	}
+	if m.miniTimerAck == msg.seq {
+		return m.finishMiniTimerTheme()
+	}
+	return nil
+}
+
+func (m *Model) confirmMiniTimerTheme(msg protocol.ConfigMessage) tea.Cmd {
+	if !m.miniTimerPending {
+		return nil
+	}
+	if m.miniTimerConfirm {
+		if msg.RequestSeq != m.miniTimerSeq || msg.RequestSeq == 0 {
+			return nil
+		}
+		if msg.RequestFailed {
+			if m.miniTimerInFlight != m.miniTimerThemeName() {
+				// A newer selection still needs to be sent when this write finishes.
+				return nil
+			}
+			m.resetMiniTimerTheme()
+			m.miniTimerQuit = false
+			return nil
+		}
+		m.miniTimerAck = msg.RequestSeq
+		if m.miniTimerSending {
+			return nil
+		}
+	} else {
+		return nil
+	}
+	return m.finishMiniTimerTheme()
+}
+
+func (m *Model) finishMiniTimerTheme() tea.Cmd {
+	if m.cfg.MiniTimerTheme != m.miniTimerThemeName() {
+		// Another client changed the theme after this request was processed.
+		m.resetMiniTimerTheme()
+		m.miniTimerQuit = false
+		m.showToast(copy.T(copy.MiniTimerChangedElsewhere))
+		return nil
+	}
+	m.miniTimerPending = false
+	if !m.miniTimerQuit {
+		return nil
+	}
+	all := m.miniTimerQuitAll
+	m.miniTimerQuit = false
+	if all {
+		return m.quitAll()
+	}
+	m.Close()
+	return tea.Quit
+}
+
+func (m *Model) deferMiniTimerQuit(all bool) tea.Cmd {
+	m.miniTimerQuit = true
+	m.miniTimerQuitAll = all
+	m.miniTimerQuitSeq++
+	seq := m.miniTimerQuitSeq
+	m.showToast(copy.T(copy.MiniTimerSaving))
+	return tea.Tick(3*time.Second, func(time.Time) tea.Msg {
+		return miniTimerQuitTimeoutMsg{seq: seq}
+	})
 }
 
 func (m *Model) changeMiniTimerRow() tea.Cmd {
@@ -122,20 +233,13 @@ func (m *Model) changeMiniTimerRow() tea.Cmd {
 			Type: protocol.TypeSetMiniTimer, MiniTimer: &protocol.MiniTimerPatch{Background: &background},
 		})
 	case miniTimerThemeRow:
-		name := m.miniTimerThemeName()
-		m.resetMiniTimerPreview()
-		if name == m.cfg.MiniTimerTheme {
-			return nil
-		}
-		return m.send(protocol.ClientMessage{
-			Type: protocol.TypeSetMiniTimer, MiniTimer: &protocol.MiniTimerPatch{Theme: &name},
-		})
+		return m.stepMiniTimerTheme(1)
 	}
 	return nil
 }
 
 func (m *Model) drawMiniTimer(c *canvas.Canvas, base rect) {
-	r := m.modalRect(base, 54, 19)
+	r := m.modalRect(base, 62, 20)
 	m.drawOverlay(c, r, m.settingsPanelTitle(copy.MiniTimerTitle))
 
 	settings := m.cfg.MiniTimerSettings()
@@ -169,32 +273,48 @@ func (m *Model) drawMiniTimer(c *canvas.Canvas, base rect) {
 		{copy.MiniTimerTheme, themeLabel},
 	}
 	for i, row := range rows {
-		x, y := r.x+2, r.y+3+i
+		x, y := r.x+2, r.y+2+i
 		style := canvas.Fg(m.pal.Text)
+		valueStyle := canvas.Fg(theme.Lerp(m.pal.Text, m.pal.Muted, 0.35))
 		if i == m.miniTimerRow {
 			style = canvas.Full(m.pal.Accent, theme.Lerp(m.pal.Panel, m.pal.Accent, 0.15))
 			c.Fill(x, y, r.w-4, 1, style)
+			c.Set(x, y, '›', style)
+			valueStyle = style
 		}
-		c.Text(x, y, copy.T(row.label), style)
+		disabled := (i == miniTimerBackgroundRow && !m.miniTimerBackgroundSupported) ||
+			(i == miniTimerThemeRow && !m.miniTimerConfirm)
+		if disabled {
+			style.FG, valueStyle.FG = m.pal.Muted, m.pal.Muted
+		}
+		label := copy.T(row.label)
+		c.Text(x+2, y, label, style)
 		m.addHit(x, y, r.w-4, 1, hitMiniTimerRow, i)
 		right := x + r.w - 4
-		valueWidth := r.w - 25
+		valueWidth := minInt(19, right-(x+2)-canvas.Width(label)-9)
 		value := fitText(row.value, valueWidth)
-		if i == miniTimerThemeRow {
-			const stepWidth = 3
-			right -= stepWidth
-			prev := right - valueWidth - stepWidth - 2
-			// Register the step buttons after the row so their hits win.
-			m.addHit(prev, y, stepWidth, 1, hitMiniTimerThemeStep, -1)
-			m.addHit(right, y, stepWidth, 1, hitMiniTimerThemeStep, 1)
-			c.Text(prev, y, "[‹]", canvas.Fg(m.pal.Accent))
-			c.Text(right, y, "[›]", canvas.Fg(m.pal.Accent))
-			c.Text(prev+stepWidth+1+(valueWidth-canvas.Width(value))/2, y, value, style)
+		const stepWidth = 3
+		right -= stepWidth
+		prev := right - valueWidth - stepWidth - 2
+		arrowStyle := canvas.Fg(m.pal.Accent)
+		if disabled {
+			arrowStyle = canvas.Fg(m.pal.Muted)
 		} else {
-			c.Text(right-canvas.Width(value), y, value, style)
+			// Register step hits after the row so arrows take precedence.
+			if i == miniTimerThemeRow {
+				m.addHit(prev, y, stepWidth, 1, hitMiniTimerThemeStep, -1)
+				m.addHit(right, y, stepWidth, 1, hitMiniTimerThemeStep, 1)
+			} else {
+				m.addHit(prev, y, stepWidth, 1, hitMiniTimerStep, i)
+				m.addHit(right, y, stepWidth, 1, hitMiniTimerStep, i)
+			}
 		}
+		c.Text(prev, y, "[‹]", arrowStyle)
+		c.Text(right, y, "[›]", arrowStyle)
+		c.Text(prev+stepWidth+1+(valueWidth-canvas.Width(value))/2, y, value, valueStyle)
 	}
 
+	c.Text(r.x+2, r.y+7, copy.T(copy.MiniTimerPreviewTitle), canvas.Fg(m.pal.Accent2))
 	pal := theme.Get(name)
 	preview := minitimer.Render(engine.State{
 		Status: engine.Running, Duration: 5 * time.Minute, Remaining: 3*time.Minute + 24*time.Second,
@@ -203,23 +323,28 @@ func (m *Model) drawMiniTimer(c *canvas.Canvas, base rect) {
 	if settings.Background == config.MiniTimerBackgroundAcrylic {
 		panel = miniTimerAcrylicSample
 	}
-	drawMiniTimerPreview(c, r.x+(r.w-preview.W)/2, r.y+10, preview, pal.Border, panel)
+	drawMiniTimerPreview(c, r.x+(r.w-preview.W)/2, r.y+9, preview, pal.Border, panel)
 
-	hint := copy.MiniTimerHint
-	if m.miniTimerRow == miniTimerThemeRow {
-		hint = copy.MiniTimerThemeHint
+	notes := [...]copy.Key{
+		copy.MiniTimerEnabledNote, copy.MiniTimerDisplayNote, copy.MiniTimerFullscreenNote,
+		copy.MiniTimerBackgroundNote, copy.MiniTimerThemeNote,
 	}
-	y := r.y + r.h - 2
-	bx := m.drawOverlayButton(c, r.x+r.w-2, y, m.settingsPanelExitLabel(copy.Close), hitClose)
-	if m.miniTimerPreview {
-		bx = m.drawOverlayButton(c, bx-2, y, copy.T(copy.Apply), hitMiniTimerThemeApply)
-		hint = copy.MiniTimerApplyHint
+	note := copy.T(notes[m.miniTimerRow])
+	if m.miniTimerRow == miniTimerDisplayRow && settings.PrimaryOnly {
+		note = copy.T(copy.MiniTimerPrimaryNote)
+	}
+	if m.miniTimerRow == miniTimerThemeRow && !m.miniTimerConfirm {
+		note = copy.T(copy.MiniTimerUnsupported)
+	} else if m.miniTimerRow == miniTimerBackgroundRow && !m.miniTimerBackgroundSupported {
+		note = copy.T(copy.SettingsUnsupported)
 	}
 	if m.toastActive() {
-		c.Text(r.x+2, y, fitText(m.toast, bx-r.x-4), canvas.Fg(m.pal.Warn))
-	} else {
-		m.drawHelpHint(c, r.x+2, y, bx-r.x-4, copy.T(hint))
+		note = m.toast
 	}
+	c.Text(r.x+2, r.y+r.h-4, fitText(note, r.w-4), canvas.Fg(m.pal.Muted))
+	y := r.y + r.h - 2
+	bx := m.drawOverlayButton(c, r.x+r.w-2, y, m.settingsPanelExitLabel(copy.Close), hitClose)
+	m.drawHelpHint(c, r.x+2, y, bx-r.x-4, copy.T(copy.MiniTimerHint))
 }
 
 // Use a neutral swatch in place of the desktop backdrop.

@@ -129,6 +129,8 @@ validation and QA, and would be announced separately from the Windows releases.
 In the app, key hints use the `[key] action` format, for example `[Space] pause`.
 `Backspace` also does what `Esc` does. In the duration input and preset form, it
 deletes one character at a time and acts like `Esc` once the focused field is empty.
+In **Settings → Mini timer**, theme changes apply automatically as you use the
+arrow keys or click the arrows. Closing the panel keeps the selected theme.
 
 Duration formats: `25` = 25 minutes · `12:30` = 12 min 30 s · `90s` · `1h30m` · `1:02:03`.
 The accepted range is one second to 24 hours.
@@ -246,8 +248,10 @@ Open **Settings → Mini timer** (or press `w`). These preferences are saved by 
   highlights only the border. Acrylic requires Windows 11 22H2 or later and Windows
   transparency effects. Windows 10 and high contrast use a solid background. The blur
   is visible on the widget.
-- **Theme** defaults to **Follow TUI**. Use `←` / `→` on that row to see the theme on a
-  sample countdown with the widget's proportions, then press `Enter` to apply it.
+- **Theme** defaults to **Follow TUI**. Use `←` / `→` or the clickable arrows to
+  change it immediately; the sample countdown shows the widget's proportions.
+  If the running daemon is older and cannot confirm changes, restart it with
+  the current version to enable this row.
 
 The widget appears while a countdown is running, paused or finished. When it opens or
 closes it fades over about 160 ms while sliding a few pixels vertically, and it respects

@@ -350,7 +350,7 @@ func (d *Daemon) SetMiniTimer(enabled bool) {
 	d.setMiniTimer(nil, protocol.MiniTimerPatch{Enabled: &enabled})
 }
 
-func (d *Daemon) setMiniTimer(c *ipc.Session, patch protocol.MiniTimerPatch) {
+func (d *Daemon) setMiniTimer(c *ipc.Session, patch protocol.MiniTimerPatch) bool {
 	d.configMu.Lock()
 	defer d.configMu.Unlock()
 	cfg := d.Config()
@@ -371,10 +371,10 @@ func (d *Daemon) setMiniTimer(c *ipc.Session, patch protocol.MiniTimerPatch) {
 		settings.Background = *patch.Background
 	}
 	if cfg.MiniTimerSettings() == settings {
-		return
+		return true
 	}
 	cfg.SetMiniTimerSettings(settings)
-	d.commitConfig(c, cfg)
+	return d.commitConfig(c, cfg)
 }
 
 // UpdateAvailable implements tray.Actions.
@@ -676,7 +676,13 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 		}
 	case protocol.TypeSetMiniTimer:
 		if msg.MiniTimer != nil && minitimer.Supported() {
-			d.setMiniTimer(c, *msg.MiniTimer)
+			ok := d.setMiniTimer(c, *msg.MiniTimer)
+			if c != nil && msg.RequestSeq != 0 && msg.MiniTimer.Theme != nil {
+				reply := protocol.NewConfig(d.Config())
+				reply.RequestSeq = msg.RequestSeq
+				reply.RequestFailed = !ok
+				c.Send(reply)
+			}
 		}
 	case protocol.TypeSetQuickCountdown:
 		d.setQuickCountdown(c, msg.Name)

@@ -461,8 +461,16 @@ const (
 	MiniTimerPrimaryOnly        = Key("minitimer.primaryonly")
 	MiniTimerFollowTUI          = Key("minitimer.followtui")
 	MiniTimerHint               = Key("minitimer.hint")
-	MiniTimerThemeHint          = Key("minitimer.theme.hint")
-	MiniTimerApplyHint          = Key("minitimer.apply.hint")
+	MiniTimerPreviewTitle       = Key("minitimer.preview.title")
+	MiniTimerEnabledNote        = Key("minitimer.enabled.note")
+	MiniTimerDisplayNote        = Key("minitimer.display.note")
+	MiniTimerPrimaryNote        = Key("minitimer.display.primary.note")
+	MiniTimerFullscreenNote     = Key("minitimer.fullscreen.note")
+	MiniTimerBackgroundNote     = Key("minitimer.background.note")
+	MiniTimerThemeNote          = Key("minitimer.theme.note")
+	MiniTimerSaving             = Key("minitimer.saving")
+	MiniTimerSaveTimeout        = Key("minitimer.save.timeout")
+	MiniTimerChangedElsewhere   = Key("minitimer.changed.elsewhere")
 	MiniTimerUnsupported        = Key("minitimer.unsupported")
 	SettingsTitle               = Key("settings.title")
 	SettingsSectionTitle        = Key("settings.section.title")
@@ -974,9 +982,17 @@ var texts = map[Key]string{
 	MiniTimerAutomatic:          "Automatic",
 	MiniTimerPrimaryOnly:        "Primary only",
 	MiniTimerFollowTUI:          "Follow TUI",
-	MiniTimerHint:               "[↑/↓] select  [Enter] change",
-	MiniTimerThemeHint:          "[←/→] preview  [Enter] apply",
-	MiniTimerApplyHint:          "[Enter] apply",
+	MiniTimerHint:               "[↑/↓] move  [←/→] change",
+	MiniTimerPreviewTitle:       "Taskbar preview",
+	MiniTimerEnabledNote:        "Show the widget during a countdown.",
+	MiniTimerDisplayNote:        "Automatic prefers an available primary taskbar.",
+	MiniTimerPrimaryNote:        "Use only the primary display's taskbar.",
+	MiniTimerFullscreenNote:     "Allow the widget over fullscreen apps.",
+	MiniTimerBackgroundNote:     "Acrylic requires Windows transparency support.",
+	MiniTimerThemeNote:          "Follow TUI or choose a separate theme.",
+	MiniTimerSaving:             "Saving mini timer theme...",
+	MiniTimerSaveTimeout:        "Could not confirm mini timer theme; try again.",
+	MiniTimerChangedElsewhere:   "Mini timer theme changed elsewhere.",
 	MiniTimerUnsupported:        "Mini timer settings require a newer daemon",
 	SettingsTitle:               "Settings",
 	SettingsSectionTitle:        "Settings › %s",
