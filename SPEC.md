@@ -364,6 +364,9 @@ Rutas de config e historial vía `os.UserConfigDir`/`os.UserCacheDir`; el histor
 ### Teclas
 
 Las pistas de la TUI usan el formato `[tecla] acción` (por ejemplo, `[Space] pause`); los botones conservan sus propios corchetes.
+`Backspace` tiene las mismas acciones que `Esc`. En el campo de duración de la
+pantalla inicial y en el formulario de presets, borra un carácter si hay texto
+y actúa como `Esc` si el campo activo está vacío.
 
 | Contexto | Acción |
 |---|---|
@@ -495,7 +498,8 @@ caiga al tema por defecto.
 En Windows, el clic izquierdo abre o enfoca la TUI. El derecho abre una ventana Win32
 Catppuccin Mocha con esquinas redondeadas de 8 px y borde discreto de 1 px, escalados por
 DPI, también en el submenú de presets. Se puede usar con ratón o con flechas, `Enter` y
-`Esc`. Se usa el menú nativo si está activo Alto contraste, se detecta un lector de pantalla
+`Esc` o `Backspace`, que vuelven del submenú o cierran el menú principal.
+Se usa el menú nativo si está activo Alto contraste, se detecta un lector de pantalla
 o no se puede abrir la ventana. `Shift` + clic derecho también abre el menú nativo.
 La cabecera solo aparece en `running` y `paused` y muestra la etiqueta si existe, el
 tiempo restante y el estado. El tooltip nativo muestra `Ready`, `12:30 left`,

@@ -27,6 +27,9 @@ var (
 	menuDestroyPopup    = menuUser32.NewProc("DestroyMenu")
 	menuInsertItem      = menuUser32.NewProc("InsertMenuItemW")
 	menuTrackPopup      = menuUser32.NewProc("TrackPopupMenuEx")
+	menuSetHook         = menuUser32.NewProc("SetWindowsHookExW")
+	menuUnhook          = menuUser32.NewProc("UnhookWindowsHookEx")
+	menuNextHook        = menuUser32.NewProc("CallNextHookEx")
 	menuSystemParams    = menuUser32.NewProc("SystemParametersInfoW")
 	menuGetKeyState     = menuUser32.NewProc("GetAsyncKeyState")
 	menuGetModuleHandle = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetModuleHandleW")
@@ -34,6 +37,14 @@ var (
 	popupClassName = windows.StringToUTF16Ptr("TuickTack.TrayMenu")
 	narratorMutex  = windows.StringToUTF16Ptr("NarratorRunning")
 	popupPanes     sync.Map // HWND -> *roundedPane, while the popup is alive.
+	nativeMenuHook = windows.NewCallback(nativeMenuMessageFilter)
+)
+
+const (
+	menuKeyBackspace = 0x08
+	menuKeyEscape    = 0x1B
+	menuWHMsgFilter  = ^uintptr(0) // WH_MSGFILTER (-1)
+	menuMSGFMenu     = 2           // MSGF_MENU
 )
 
 type popupItem struct {
@@ -45,6 +56,17 @@ type popupItem struct {
 
 type menuPoint struct{ x, y int32 }
 type menuRect struct{ left, top, right, bottom int32 }
+
+// menuMessage mirrors Win32 MSG for the native menu message filter.
+type menuMessage struct {
+	hwnd    uintptr
+	message uint32
+	wParam  uintptr
+	lParam  uintptr
+	time    uint32
+	point   menuPoint
+	private uint32
+}
 
 type popupWindowClass struct {
 	size, style                uint32
@@ -183,6 +205,10 @@ func trackWindowsMenu(owner uintptr, cursor menuPoint, items []popupItem) func()
 
 	const tpmRightButton, tpmBottomAlign, tpmReturnCmd = 0x0002, 0x0020, 0x0100
 	menuSetForeground.Call(owner)
+	// Only filter the tray thread while Windows is tracking this popup.
+	if hook, _, _ := menuSetHook.Call(menuWHMsgFilter, nativeMenuHook, 0, uintptr(windows.GetCurrentThreadId())); hook != 0 {
+		defer menuUnhook.Call(hook)
+	}
 	cmd, _, _ := menuTrackPopup.Call(menu, tpmRightButton|tpmBottomAlign|tpmReturnCmd,
 		uintptr(cursor.x), uintptr(cursor.y), owner, 0)
 	// Required for subsequent notification-area menus to dismiss properly.
@@ -191,6 +217,18 @@ func trackWindowsMenu(owner uintptr, cursor menuPoint, items []popupItem) func()
 		return nil
 	}
 	return actions[cmd]
+}
+
+func nativeMenuMessageFilter(code int32, wParam uintptr, msg *menuMessage) uintptr {
+	const wmKeyDown, wmKeyUp = 0x0100, 0x0101
+	if code == menuMSGFMenu && msg != nil && msg.wParam == menuKeyBackspace {
+		switch msg.message {
+		case wmKeyDown, wmKeyUp:
+			msg.wParam = menuKeyEscape
+		}
+	}
+	result, _, _ := menuNextHook.Call(0, uintptr(code), wParam, uintptr(unsafe.Pointer(msg)))
+	return result
 }
 
 func buildWindowsPopup(items []popupItem, actions *[]func()) uintptr {

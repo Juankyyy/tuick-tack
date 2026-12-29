@@ -1591,7 +1591,7 @@ func (m *Model) handleTimerKey(key tea.Key) tea.Cmd {
 		return nil
 	case key.Code == tea.KeySpace || text == " ":
 		return m.togglePause()
-	case key.Code == tea.KeyEscape:
+	case key.Code == tea.KeyEscape || key.Code == tea.KeyBackspace:
 		m.modal = modalConfirmStop
 		return nil
 	case text == "+" || text == "=":
@@ -1623,7 +1623,7 @@ func (m *Model) handleTimerKey(key tea.Key) tea.Cmd {
 func (m *Model) handleFinishedKey(key tea.Key) tea.Cmd {
 	text := key.Text
 	switch {
-	case key.Code == tea.KeyEnter || key.Code == tea.KeyEscape:
+	case key.Code == tea.KeyEnter || key.Code == tea.KeyEscape || key.Code == tea.KeyBackspace:
 		m.leaveFinished()
 		return m.send(protocol.ClientMessage{Type: protocol.TypeDismiss})
 	case text == "r":
@@ -1701,6 +1701,10 @@ func (m *Model) activateControlsFocus() tea.Cmd {
 }
 
 func (m *Model) handleModalKey(key tea.Key) tea.Cmd {
+	// The preset form needs Backspace for editing its focused field.
+	if key.Code == tea.KeyBackspace && m.modal != modalPresetForm {
+		key.Code = tea.KeyEscape
+	}
 	text := key.Text
 	switch m.modal {
 	case modalHelp:
@@ -1871,6 +1875,17 @@ func (m *Model) activatePresetAction(i int) tea.Cmd {
 func (m *Model) handleFormKey(key tea.Key) tea.Cmd {
 	text := key.Text
 	switch key.Code {
+	case tea.KeyBackspace:
+		field := &m.form.duration
+		if m.form.focus == 0 {
+			field = &m.form.label
+		}
+		if *field != "" {
+			*field = dropLastRune(*field)
+			m.form.err = ""
+			return nil
+		}
+		fallthrough
 	case tea.KeyEscape:
 		m.modal = modalPresets
 		m.form.err = ""
@@ -1880,14 +1895,6 @@ func (m *Model) handleFormKey(key tea.Key) tea.Cmd {
 		return nil
 	case tea.KeyEnter:
 		return m.saveForm()
-	case tea.KeyBackspace:
-		if m.form.focus == 0 {
-			m.form.label = dropLastRune(m.form.label)
-		} else {
-			m.form.duration = dropLastRune(m.form.duration)
-		}
-		m.form.err = ""
-		return nil
 	}
 	if text == "" || len([]rune(text)) != 1 {
 		return nil

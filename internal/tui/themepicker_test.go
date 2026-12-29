@@ -28,7 +28,7 @@ func TestThemePickerPreviewAndCancel(t *testing.T) {
 		t.Fatalf("preview changed the persisted theme: %q", m.cfg.Theme)
 	}
 
-	press(m, tea.KeyEscape, "")
+	press(m, tea.KeyBackspace, "")
 	if m.modal != modalNone || m.pal.Name != config.DefaultTheme || m.cfg.Theme != config.DefaultTheme {
 		t.Fatalf("cancel did not restore: modal=%v pal=%q cfg=%q",
 			m.modal, m.pal.Name, m.cfg.Theme)

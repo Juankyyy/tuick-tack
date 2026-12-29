@@ -825,7 +825,7 @@ var texts = map[Key]string{
 	HelpQuit:              "[q] close the TUI",
 	HelpQuitAll:           "[Shift+Q] close the TUI and daemon",
 	HelpTrayNote:          "the tray keeps running",
-	HelpClose:             "[Esc] or [Enter] closes this help",
+	HelpClose:             "[Backspace] works like Esc",
 
 	HelpNarrowStartPause:   "[Enter] start · [Space] pause",
 	HelpNarrowCancelAdjust: "[Esc] stop · [+/-] 1 min",
@@ -835,7 +835,7 @@ var texts = map[Key]string{
 	HelpNarrowDisplay:      "[t] themes (idle only) · [b] background",
 	HelpNarrowReadable:     "[n] readable bands · [M] mini timer",
 	HelpNarrowMiniTimer:    "[w] mini timer settings",
-	HelpNarrowQuit:         "[q] quit · [Esc] close help",
+	HelpNarrowQuit:         "[q] quit · [Esc/Backspace] close help",
 	HelpNarrowQuitAll:      "[Shift+Q] quit everything",
 
 	PresetsTitle:      "Presets",

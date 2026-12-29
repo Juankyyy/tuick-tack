@@ -127,6 +127,8 @@ validation and QA, and would be announced separately from the Windows releases.
 | Any screen | `Shift+Q` closes the TUI and the daemon (tray and mini timer included); `q` closes only the TUI. While typing a preset name, `Shift+Q` types `Q` |
 
 In the app, key hints use the `[key] action` format, for example `[Space] pause`.
+`Backspace` also does what `Esc` does. In the duration input and preset form, it
+deletes one character at a time and acts like `Esc` once the focused field is empty.
 
 Duration formats: `25` = 25 minutes · `12:30` = 12 min 30 s · `90s` · `1h30m` · `1:02:03`.
 The accepted range is one second to 24 hours.
@@ -194,7 +196,8 @@ When Windows Terminal is your default terminal, **Open Tuick-Tack** starts the T
 
 The right-click menu and preset submenu use Catppuccin Mocha with rounded corners and a
 subtle border. Windows uses its standard menu in High Contrast or when a screen reader is
-detected; hold `Shift` while right-clicking to open the standard menu at any time. During a running or paused
+detected; hold `Shift` while right-clicking to open the standard menu at any time.
+`Esc` or `Backspace` returns from a submenu or closes the main menu. During a running or paused
 countdown, the menu header shows the session name, if set, and the remaining time. The tray
 icon tooltip also shows the countdown status. The controls depend on the countdown state:
 

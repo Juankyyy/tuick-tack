@@ -403,10 +403,10 @@ func (p *roundedPopup) key(key uintptr) {
 		pane = p.child
 	}
 	switch key {
-	case 0x1B, 0x25: // Escape, Left
+	case menuKeyEscape, menuKeyBackspace, 0x25: // Left
 		if pane == p.child {
 			p.hideChild()
-		} else if key == 0x1B {
+		} else if key == menuKeyEscape || key == menuKeyBackspace {
 			p.close()
 		}
 	case 0x26: // Up

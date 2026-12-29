@@ -1159,7 +1159,7 @@ func TestCompactKeepsTypingAndBlocksOverlays(t *testing.T) {
 func TestCompactStopConfirmation(t *testing.T) {
 	m, _ := testModel(40, 12)
 	applyRunning(m)
-	press(m, tea.KeyEscape, "")
+	press(m, tea.KeyBackspace, "")
 	if m.modal != modalConfirmStop {
 		t.Fatalf("modal = %v, want the stop confirmation", m.modal)
 	}
@@ -1169,9 +1169,9 @@ func TestCompactStopConfirmation(t *testing.T) {
 			t.Fatalf("compact confirmation missing %q:\n%s", want, plain)
 		}
 	}
-	press(m, tea.KeyEscape, "")
+	press(m, tea.KeyBackspace, "")
 	if m.modal != modalNone {
-		t.Fatal("escape should dismiss the compact confirmation")
+		t.Fatal("Backspace should dismiss the compact confirmation")
 	}
 }
 
@@ -1724,6 +1724,53 @@ func TestIdleInputKeys(t *testing.T) {
 	if m.modal != modalTheme || m.cfg.Theme != config.DefaultTheme || m.pal.Name != config.DefaultTheme {
 		t.Fatalf("t did not open the picker: modal=%v cfg=%q pal=%q",
 			m.modal, m.cfg.Theme, m.pal.Name)
+	}
+}
+
+func TestBackspaceCancelsPresetFormOnlyWhenFocusedFieldIsEmpty(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		focus int
+	}{
+		{"name", 0},
+		{"duration", 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m, _ := testModel(80, 24)
+			press(m, 'p', "p")
+			press(m, 'a', "a")
+			m.form.focus = tt.focus
+			m.form.label, m.form.duration = "A", "5"
+
+			press(m, tea.KeyBackspace, "")
+			wantName, wantDuration := "A", "5"
+			if tt.focus == 0 {
+				wantName = ""
+			} else {
+				wantDuration = ""
+			}
+			if m.modal != modalPresetForm || m.form.label != wantName || m.form.duration != wantDuration {
+				t.Fatalf("Backspace should only erase the focused character: modal=%v name=%q duration=%q",
+					m.modal, m.form.label, m.form.duration)
+			}
+			press(m, tea.KeyBackspace, "")
+			if m.modal != modalPresets {
+				t.Fatalf("Backspace on an empty field should return to presets, got %v", m.modal)
+			}
+		})
+	}
+}
+
+func TestBackspaceReturnsFromUpdateWarning(t *testing.T) {
+	m, _ := testModel(80, 24)
+	m.modal, m.updateStep = modalUpdate, updateStepWarn
+	press(m, tea.KeyBackspace, "")
+	if m.modal != modalUpdate || m.updateStep != updateStepChoose {
+		t.Fatalf("Backspace should return to update choices: modal=%v step=%v", m.modal, m.updateStep)
+	}
+	press(m, tea.KeyBackspace, "")
+	if m.modal != modalNone {
+		t.Fatalf("Backspace should close update choices, got %v", m.modal)
 	}
 }
 

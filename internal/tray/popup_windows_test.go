@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/windows"
+
 	"tuick-tack/internal/config"
 	"tuick-tack/internal/engine"
 )
@@ -109,6 +111,51 @@ func TestWindowsPopupBuildsRoundedPaneAndNativeSubmenu(t *testing.T) {
 	}
 	if center, _, _ := hit.Call(pane.inner, 20, 20); center == 0 {
 		t.Fatal("the inner region does not cover the panel")
+	}
+}
+
+func TestNativeMenuFiltersBackspace(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	hook, _, err := menuSetHook.Call(menuWHMsgFilter, nativeMenuHook, 0, uintptr(windows.GetCurrentThreadId()))
+	if hook == 0 {
+		t.Fatalf("could not install native menu filter: %v", err)
+	}
+	defer menuUnhook.Call(hook)
+
+	for _, tt := range []struct {
+		name      string
+		code      uintptr
+		message   uint32
+		key, want uintptr
+	}{
+		{"menu key down", menuMSGFMenu, 0x0100, menuKeyBackspace, menuKeyEscape},
+		{"menu key up", menuMSGFMenu, 0x0101, menuKeyBackspace, menuKeyEscape},
+		{"other key", menuMSGFMenu, 0x0100, 0x25, 0x25},
+		{"dialog key", 0, 0x0100, menuKeyBackspace, menuKeyBackspace},
+	} {
+		msg := menuMessage{message: tt.message, wParam: tt.key}
+		nativeMenuMessageFilter(int32(tt.code), 0, &msg)
+		if msg.wParam != tt.want {
+			t.Errorf("%s: key = %#x, want %#x", tt.name, msg.wParam, tt.want)
+		}
+	}
+}
+
+func TestRoundedMenuBackspaceClosesOneLevel(t *testing.T) {
+	popup := &roundedPopup{
+		root:  &roundedPane{visible: true},
+		child: &roundedPane{visible: true},
+		paint: &popupPaint{},
+	}
+	popup.key(menuKeyBackspace)
+	if popup.child.visible || popup.closed {
+		t.Fatal("Backspace should close only the submenu")
+	}
+	popup.key(menuKeyBackspace)
+	if !popup.closed {
+		t.Fatal("Backspace should close the main menu")
 	}
 }
 
