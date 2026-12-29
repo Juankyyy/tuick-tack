@@ -145,8 +145,14 @@ func (d *Daemon) endRun(st engine.State, outcome stats.Outcome, now time.Time) {
 	if d.stats == nil {
 		return
 	}
-	if err := d.stats.Add(rec); err != nil && d.logger != nil {
-		d.logger.Printf("stats: %v", err)
+	if err := d.stats.Add(rec); err != nil {
+		if d.logger != nil {
+			d.logger.Printf("stats: %v", err)
+		}
+		return
+	}
+	if d.server != nil && outcome != stats.Completed {
+		d.server.Broadcast(protocol.StatsChangedMessage{Type: protocol.TypeStatsChanged})
 	}
 }
 

@@ -45,7 +45,7 @@ func testStatsPayload(now time.Time) protocol.StatsPayload {
 	weekday[1] = protocol.StatsBucket{MS: 95 * 60000, N: 3}
 	weekday[2] = protocol.StatsBucket{MS: 35 * 60000, N: 2}
 
-	return protocol.StatsPayload{
+	p := protocol.StatsPayload{
 		Daily:   daily,
 		Hourly:  hourly,
 		Weekday: weekday,
@@ -71,6 +71,11 @@ func testStatsPayload(now time.Time) protocol.StatsPayload {
 		},
 		Retained: 23,
 	}
+	for range statsRangeCount {
+		p.Periods = append(p.Periods, protocol.StatsPeriod{Hourly: hourly, Weekday: weekday, Labels: p.Labels})
+	}
+	p.History = p.Recent
+	return p
 }
 
 func openTestStats(t *testing.T, w, h int) (*Model, *testClock, protocol.StatsPayload) {
@@ -168,14 +173,11 @@ func TestStatsTabKeys(t *testing.T) {
 		t.Fatalf("tab moved to %d", m.statsTab)
 	}
 
-	// The range only belongs to the overview; changing it on another section
-	// would alter a value that is not on screen.
 	press(m, 't', "t")
-	if m.statsRange != statsRange7 {
-		t.Fatalf("t on recent changed the range to %d", m.statsRange)
+	if m.statsRange != statsRange30 {
+		t.Fatalf("t on sessions did not change the shared range: %d", m.statsRange)
 	}
 	press(m, '1', "1")
-	press(m, 't', "t")
 	if m.statsRange != statsRange30 {
 		t.Fatalf("range = %d, want 30 days", m.statsRange)
 	}
@@ -216,42 +218,29 @@ func TestStatsSectionsRender(t *testing.T) {
 			if !strings.Contains(plain, copy.T(copy.StatsTitle)) {
 				t.Fatalf("%dx%d tab %d missing the title:\n%s", w, h, tab, plain)
 			}
-			if !strings.Contains(plain, copy.T(copy.StatsHint)) &&
-				!strings.Contains(plain, copy.T(copy.StatsHintSection)) &&
-				!strings.Contains(plain, copy.T(copy.StatsHintActivity)) &&
-				!strings.Contains(plain, copy.T(copy.StatsHintNarrow)) &&
-				!strings.Contains(plain, copy.T(copy.StatsHintShort)) {
+			if !strings.Contains(plain, copy.T(copy.StatsClose)) || !strings.Contains(plain, "[t] [7d]") {
 				t.Fatalf("%dx%d tab %d missing the hint:\n%s", w, h, tab, plain)
 			}
 			if tab == statsTabOverview {
-				for _, want := range []string{copy.T(copy.StatsFocusPerDay), "focused", copy.T(copy.StatsStreak, 4)} {
+				for _, want := range []string{copy.T(copy.StatsFocusPerDay), copy.T(copy.StatsFocusTime), copy.T(copy.StatsStreak, 4)} {
 					if !strings.Contains(plain, want) {
 						t.Fatalf("%dx%d overview missing %q:\n%s", w, h, want, plain)
 					}
 				}
 			}
-			if tab == statsTabActivity && !strings.Contains(plain, copy.T(copy.StatsByHour)) {
-				t.Fatalf("%dx%d activity missing the hour chart:\n%s", w, h, plain)
+			if tab == statsTabActivity && !strings.Contains(plain, copy.T(copy.StatsCalendar)) {
+				t.Fatalf("%dx%d activity missing the calendar:\n%s", w, h, plain)
 			}
 			if tab == statsTabPresets && !strings.Contains(plain, copy.T(copy.StatsPresetsHead)) {
 				t.Fatalf("%dx%d presets missing its header:\n%s", w, h, plain)
 			}
 			if tab == statsTabRecent {
-				for _, want := range []string{copy.T(copy.StatsShowing, 3, 23), copy.T(copy.StatsStopped, "10m")} {
+				for _, want := range []string{copy.T(copy.StatsSessionCount, 3), "10m", "25m", copy.T(copy.StatsOutcomeStopped)} {
 					if !strings.Contains(plain, want) {
 						t.Fatalf("%dx%d recent missing %q:\n%s", w, h, want, plain)
 					}
 				}
 			}
-		}
-		// The narrow hint falls back to the short variant.
-		m.setStatsTab(statsTabOverview)
-		plain := assertFrame(t, m, w, h)
-		if w < 64 && !strings.Contains(plain, copy.T(copy.StatsHintShort)) {
-			t.Fatalf("%dx%d should use the short hint:\n%s", w, h, plain)
-		}
-		if w >= 64 && !strings.Contains(plain, copy.T(copy.StatsHint)) {
-			t.Fatalf("%dx%d should use the full hint:\n%s", w, h, plain)
 		}
 	}
 }
@@ -263,6 +252,7 @@ func TestStatsEmptyState(t *testing.T) {
 		Daily:   make([]protocol.StatsDay, stats.DailyWindow),
 		Hourly:  make([]protocol.StatsBucket, 24),
 		Weekday: make([]protocol.StatsBucket, 7),
+		Periods: make([]protocol.StatsPeriod, statsRangeCount),
 	}
 	for i := range payload.Daily {
 		payload.Daily[i].Date = time.Date(clock.Now().Year(), clock.Now().Month(), clock.Now().Day(), 12, 0, 0, 0, time.Local).
@@ -295,36 +285,110 @@ func TestStatsRefreshesOnStop(t *testing.T) {
 
 	// A stop leaves the tab open and refreshes its data.
 	m.openStats()
+	if !m.statsLoading {
+		t.Fatal("reopening after a finish must request fresh statistics")
+	}
 	m.applyState(protocol.StateMessage{Type: protocol.TypeState, Status: string(engine.Running), DurationMS: 60000, RemainingMS: 30000})
 	m.statsLoading = false
 	m.handleServerEvent(serverEventMsg{msg: protocol.StateMessage{
 		Type: protocol.TypeState, Status: string(engine.Idle),
 	}})
+	m.handleServerEvent(serverEventMsg{msg: protocol.StatsChangedMessage{Type: protocol.TypeStatsChanged}})
 	if !m.statsLoading {
 		t.Fatal("stopping with the tab open did not request fresh statistics")
 	}
 
-	// A preset started from the tray replaces the running countdown; that also
-	// adds a record while the tab stays open.
+	// A replacement can have an identical timer snapshot.
 	m.applyState(protocol.StateMessage{Type: protocol.TypeState, Status: string(engine.Running), DurationMS: 60000, RemainingMS: 30000})
 	m.statsLoading = false
 	m.handleServerEvent(serverEventMsg{msg: protocol.StateMessage{
 		Type: protocol.TypeState, Status: string(engine.Running),
-		DurationMS: 600000, RemainingMS: 600000, Label: "10 min",
+		DurationMS: 60000, RemainingMS: 60000,
 	}})
+	m.handleServerEvent(serverEventMsg{msg: protocol.StatsChangedMessage{Type: protocol.TypeStatsChanged}})
 	if !m.statsLoading {
 		t.Fatal("a replaced countdown did not request fresh statistics")
 	}
 }
 
-func TestStatsUnavailableClosesTab(t *testing.T) {
-	m, _, _ := openTestStats(t, 80, 24)
-	m.handleServerEvent(serverEventMsg{msg: protocol.NewError(protocol.CodeInvalidCommand, "unknown command")})
-	if m.modal != modalNone {
-		t.Fatal("an old daemon should close the statistics tab")
+func TestStatsHistoryDrillDownAndPagination(t *testing.T) {
+	m, clock, payload := openTestStats(t, 48, 22)
+	now := clock.Now()
+	payload.History = nil
+	for i := range statsHistoryPageSize + 1 {
+		event := payload.Recent[0]
+		event.StartedMS = now.Add(-time.Duration(i) * time.Minute).UnixMilli()
+		payload.History = append(payload.History, event)
 	}
-	if m.toast == "" {
+	old := payload.Recent[1]
+	old.StartedMS = now.AddDate(0, 0, -10).UnixMilli()
+	payload.History = append(payload.History, old)
+	m.handleServerEvent(serverEventMsg{msg: protocol.NewStats(payload)})
+	press(m, '2', "2")
+	press(m, tea.KeyEnter, "")
+	if got := len(m.statsHistory()); got != statsHistoryPageSize+1 || m.statsFrom != statsTabActivity {
+		t.Fatalf("day drill-down has %d sessions, source %d", got, m.statsFrom)
+	}
+	press(m, ']', "]")
+	if m.statsHistoryPage != 1 {
+		t.Fatalf("session page = %d, want 1", m.statsHistoryPage)
+	}
+	press(m, tea.KeyEscape, "")
+	if m.statsTab != statsTabActivity {
+		t.Fatal("Escape did not return to the calendar")
+	}
+	press(m, 't', "t")
+	press(m, '3', "3")
+	press(m, tea.KeyEnter, "")
+	press(m, 'f', "f")
+	press(m, 'f', "f")
+	history := m.statsHistory()
+	if len(history) != 1 || history[0].StartedMS != old.StartedMS {
+		t.Fatalf("preset/outcome filter in the shared 30-day period: %+v", history)
+	}
+}
+
+func TestStatsUnavailableStaysInStatistics(t *testing.T) {
+	m, _, _ := openTestStats(t, 80, 24)
+	m.requestStats()
+	m.handleServerEvent(serverEventMsg{msg: protocol.NewError(protocol.CodeStatsUnavailable, "statistics unavailable")})
+	if m.modal != modalStats {
+		t.Fatal("unavailable stats should leave navigation visible")
+	}
+	if plain := assertFrame(t, m, 80, 24); !strings.Contains(plain, copy.T(copy.StatsUnavailable)) {
 		t.Fatal("the tab should explain that statistics are unavailable")
+	}
+}
+
+func TestStatsOlderDaemonIsExplicitAtMinimumSize(t *testing.T) {
+	m, _, payload := openTestStats(t, 48, 22)
+	payload.Periods = nil
+	payload.History = nil
+	m.handleServerEvent(serverEventMsg{msg: protocol.NewStats(payload)})
+	plain := assertFrame(t, m, 48, 22)
+	for _, key := range []copy.Key{copy.StatsOlderDaemon, copy.StatsRestartDaemon} {
+		if !strings.Contains(plain, copy.T(key)) {
+			t.Fatalf("missing older-daemon state %q:\n%s", copy.T(key), plain)
+		}
+	}
+}
+
+func TestStatsTabsFitAtMinimumSize(t *testing.T) {
+	m, _, _ := openTestStats(t, 48, 22)
+	render(m)
+	x, w, _, _ := m.statsContentArea()
+	found := 0
+	for _, hit := range m.hits {
+		if hit.action != hitStatsTab {
+			continue
+		}
+		found++
+		if hit.x < x || hit.x+hit.w > x+w {
+			t.Fatalf("tab %d crosses the content area: %+v", hit.index, hit)
+		}
+	}
+	if found != statsTabCount {
+		t.Fatalf("found %d clickable tabs", found)
 	}
 }
 
@@ -411,20 +475,15 @@ func TestStatsRefreshKeepsTimerState(t *testing.T) {
 
 func TestStatsRangesRender(t *testing.T) {
 	m, _, _ := openTestStats(t, 80, 24)
-	for r := 0; r < statsRangeCount; r++ {
+	for r, label := range []string{"[7d]", "[30d]", "[90d]", "[All]"} {
 		m.statsRange = r
 		plain := assertFrame(t, m, 80, 24)
-		if !strings.Contains(plain, m.statsRangeLabel()) {
-			t.Fatalf("range %d missing its label %q:\n%s", r, m.statsRangeLabel(), plain)
+		if !strings.Contains(plain, label) {
+			t.Fatalf("range %d missing its label %q:\n%s", r, label, plain)
 		}
-		// The bars are always the recent daily window; the note must say how
-		// many days it actually paints, not the selected range.
-		shown := 7
-		if r != statsRange7 {
-			shown = 30
-		}
-		if !strings.Contains(plain, copy.T(copy.StatsLastDays, shown)) {
-			t.Fatalf("range %d chart note does not say %d days:\n%s", r, shown, plain)
+		bars, _ := m.statsTrend()
+		if want := [...]int{7, 30, 30, 7}[r]; len(bars) != want {
+			t.Fatalf("range %d has %d bars, want %d", r, len(bars), want)
 		}
 	}
 }
@@ -560,6 +619,7 @@ func TestStatsHeatmapSpansAYear(t *testing.T) {
 		payload.Daily[100].N = 3
 		m.handleServerEvent(serverEventMsg{msg: protocol.NewStats(payload)})
 		m.setStatsTab(statsTabActivity)
+		m.setStatsRange(statsRangeAll)
 		assertFrame(t, m, tc.w, tc.h)
 
 		if m.statsHeat.weeks != tc.weeks || m.statsHeat.cellW != tc.cellW {
@@ -567,7 +627,7 @@ func TestStatsHeatmapSpansAYear(t *testing.T) {
 				tc.w, tc.h, m.statsHeat.weeks, m.statsHeat.cellW, tc.weeks, tc.cellW)
 		}
 		now := m.now().In(m.statsLocation())
-		thisMonday := time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, m.statsLocation()).
+		thisMonday := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, m.statsLocation()).
 			AddDate(0, 0, -((int(now.Weekday()) + 6) % 7))
 		wantFirst := thisMonday.AddDate(0, 0, -7*(tc.weeks-1))
 		if !m.statsHeat.firstMon.Equal(wantFirst) {
@@ -670,6 +730,7 @@ func TestStatsHeatLevels(t *testing.T) {
 func TestStatsHeatmapNarrowSheet(t *testing.T) {
 	m, _, _ := openTestStats(t, 48, 22)
 	m.setStatsTab(statsTabActivity)
+	m.setStatsRange(statsRangeAll)
 	render(m)
 	if m.statsHeat.weeks != 35 || m.statsHeat.cellW != 1 {
 		t.Fatalf("48x22 heatmap = %d weeks x %d cells, want 35 x 1", m.statsHeat.weeks, m.statsHeat.cellW)
@@ -760,7 +821,7 @@ func TestStatsDayLabelsMatchChartWidth(t *testing.T) {
 		text := statLineText(labels)
 		novAt := 42
 		if size[0] == 48 {
-			novAt = 28
+			novAt = 21
 		}
 		if got := strings.Index(text, copy.MonthShort(time.October)); got != 0 {
 			t.Fatalf("%dx%d October label at %d: %q", size[0], size[1], got, text)
@@ -775,8 +836,8 @@ func TestStatsMinimumSizeKeepsTheKPI(t *testing.T) {
 	m, _, _ := openTestStats(t, 48, 22)
 	_, w, _, h := m.statsContentArea()
 	lines := m.statsKPILines(w)
-	if len(lines) != 2 {
-		t.Fatalf("48x22 KPI lines = %d, want 2", len(lines))
+	if len(lines) != 3 {
+		t.Fatalf("48x22 KPI lines = %d, want 3", len(lines))
 	}
 	var joined string
 	for _, line := range lines {
@@ -785,7 +846,7 @@ func TestStatsMinimumSizeKeepsTheKPI(t *testing.T) {
 		}
 		joined += statLineText(line)
 	}
-	if !strings.Contains(joined, copy.T(copy.StatsOfFinished)) {
+	if !strings.Contains(joined, "89%") || !strings.Contains(joined, "8 of 9") {
 		t.Fatalf("48x22 KPI lost the completion rate: %q", joined)
 	}
 	if rows := m.statsRows(w, h); len(rows) > h {
@@ -814,19 +875,15 @@ func TestStatsTinyDayStillDraws(t *testing.T) {
 	}
 }
 
-func TestStatsRecentUsesLongYesterdayAtWideSizes(t *testing.T) {
-	for _, tc := range []struct {
-		w, h int
-		want string
-	}{
-		{80, 24, "yesterday 12:00"},
-		{48, 22, "yest 12:00"},
-	} {
-		m, _, _ := openTestStats(t, tc.w, tc.h)
+func TestStatsSessionsGroupByDate(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {48, 22}} {
+		w, h := size[0], size[1]
+		m, clock, _ := openTestStats(t, w, h)
 		m.setStatsTab(statsTabRecent)
-		plain := assertFrame(t, m, tc.w, tc.h)
-		if !strings.Contains(plain, tc.want) {
-			t.Fatalf("%dx%d recent missing %q:\n%s", tc.w, tc.h, tc.want, plain)
+		plain := assertFrame(t, m, w, h)
+		yesterday := clock.Now().AddDate(0, 0, -1).Format(statsDateLayout)
+		if !strings.Contains(plain, yesterday) || !strings.Contains(plain, "12:00") {
+			t.Fatalf("%dx%d sessions missing the date group or start time:\n%s", w, h, plain)
 		}
 	}
 }
@@ -846,8 +903,49 @@ func TestStatsRecentLongOutcomeFits(t *testing.T) {
 		}
 	}
 	plain := assertFrame(t, m, 48, 22)
-	if !strings.Contains(plain, "stopped at 1h…") {
-		t.Fatalf("long stopped outcome was not shortened:\n%s", plain)
+	if !strings.Contains(plain, "1h 05m") || !strings.Contains(plain, "2h") || !strings.Contains(plain, copy.T(copy.StatsOutcomeStopped)) {
+		t.Fatalf("long stopped outcome lost its times or outcome:\n%s", plain)
+	}
+}
+
+func TestStatsSessionColumnsStayVisibleWhenScrolling(t *testing.T) {
+	for _, size := range [][2]int{{48, 22}, {80, 24}, {120, 40}} {
+		w, h := size[0], size[1]
+		m, _, payload := openTestStats(t, w, h)
+		payload.History = nil
+		for i := range statsHistoryPageSize {
+			event := payload.Recent[0]
+			event.StartedMS = time.UnixMilli(event.StartedMS).AddDate(0, 0, -i/3).UnixMilli()
+			event.Label = strings.Repeat("A", 60)
+			payload.History = append(payload.History, event)
+		}
+		m.handleServerEvent(serverEventMsg{msg: protocol.NewStats(payload)})
+		m.setStatsTab(statsTabRecent)
+		m.setStatsRange(statsRange30)
+		_, width, y, _ := m.statsContentArea()
+		rows, _ := m.statsSessionRows(width)
+		header := lineText(rows[1])
+		// Duration values share the right edges of their headers, and outcomes
+		// share a fixed starting column regardless of the duration lengths.
+		headerPrefix, _, hasOutcome := strings.Cut(header, copy.T(copy.StatsOutcome))
+		rowPrefix, _, hasCompleted := strings.Cut(lineText(rows[3]), copy.T(copy.StatsOutcomeCompleted))
+		if !hasOutcome || !hasCompleted || canvas.Width(headerPrefix) != canvas.Width(rowPrefix) || lineWidth(rows[3]) > width {
+			t.Fatalf("%dx%d unaligned or overwide session row: %q / %q", w, h, header, lineText(rows[3]))
+		}
+		if w == 120 && !strings.Contains(lineText(rows[3]), payload.History[0].Label) {
+			t.Fatalf("wide table clipped a label that fits: %q", lineText(rows[3]))
+		}
+		before := strings.Split(assertFrame(t, m, w, h), "\n")
+		m.scrollStats(1)
+		withinGroup := strings.Split(assertFrame(t, m, w, h), "\n")
+		if before[y+2] != withinGroup[y+2] {
+			t.Fatalf("%dx%d date band moved while scrolling within the same date", w, h)
+		}
+		m.scrollStats(m.statsMaxScroll())
+		after := strings.Split(assertFrame(t, m, w, h), "\n")
+		if m.statsScroll == 0 || before[y+1] != after[y+1] || !strings.Contains(after[y+1], strings.TrimSpace(header)) {
+			t.Fatalf("%dx%d header moved after scrolling:\n%s", w, h, strings.Join(after, "\n"))
+		}
 	}
 }
 
@@ -856,7 +954,7 @@ func TestStatsPresetsClarifyCompletion(t *testing.T) {
 	m.setStatsTab(statsTabPresets)
 	plain := assertFrame(t, m, 80, 24)
 	for _, want := range []string{
-		"93% of finished", "14 sessions", "top: 5 min",
+		"93% of finished", "14 sessions", "13/14 complete",
 	} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("presets missing %q:\n%s", want, plain)
@@ -867,15 +965,12 @@ func TestStatsPresetsClarifyCompletion(t *testing.T) {
 func TestStatsHintDependsOnSection(t *testing.T) {
 	m, _, _ := openTestStats(t, 80, 24)
 	plain := assertFrame(t, m, 80, 24)
-	if !strings.Contains(plain, copy.T(copy.StatsHint)) {
+	if !strings.Contains(plain, "[t] [7d]") {
 		t.Fatalf("overview missing the range hint:\n%s", plain)
 	}
 	m.setStatsTab(statsTabActivity)
 	plain = assertFrame(t, m, 80, 24)
-	if strings.Contains(plain, "[t] range") {
-		t.Fatalf("activity hint advertises the overview range key:\n%s", plain)
-	}
-	if !strings.Contains(plain, copy.T(copy.StatsHintActivity)) {
+	if !strings.Contains(plain, "[t] [7d]") || !strings.Contains(plain, copy.T(copy.StatsViewSessions)) {
 		t.Fatalf("activity missing its hint:\n%s", plain)
 	}
 }

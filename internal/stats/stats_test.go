@@ -226,6 +226,22 @@ func TestAggregate(t *testing.T) {
 	if p.Totals.All.Sessions != 8 {
 		t.Fatalf("All sessions = %d, want 8", p.Totals.All.Sessions)
 	}
+	for i, total := range []int{5, 6, 7, 8} {
+		var hours, weekdays, labels int
+		period := p.Periods[i]
+		for _, bucket := range period.Hourly {
+			hours += bucket.N
+		}
+		for _, bucket := range period.Weekday {
+			weekdays += bucket.N
+		}
+		for _, label := range period.Labels {
+			labels += label.N
+		}
+		if hours != total || weekdays != total || labels != total {
+			t.Fatalf("period %d counts: hours %d, weekdays %d, labels %d; want %d", i, hours, weekdays, labels, total)
+		}
+	}
 
 	if got, want := p.Labels[0].Label, "Focus"; got != want {
 		t.Fatalf("top label = %q, want %q", got, want)

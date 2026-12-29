@@ -23,6 +23,7 @@ func (s *Store) Aggregate(now time.Time, loc *time.Location) protocol.StatsPaylo
 		Hourly:   make([]protocol.StatsBucket, 24),
 		Weekday:  make([]protocol.StatsBucket, 7),
 		Retained: len(recs),
+		Periods:  make([]protocol.StatsPeriod, 4),
 		Records: protocol.StatsRecords{
 			BusiestWeekday: -1,
 			BusiestHour:    -1,
@@ -37,7 +38,13 @@ func (s *Store) Aggregate(now time.Time, loc *time.Location) protocol.StatsPaylo
 	}
 
 	activeDays := make(map[string]bool, len(recs))
-	labels := make(map[string]*protocol.StatsLabel)
+	var labels [4]map[string]*protocol.StatsLabel
+	for i := range p.Periods {
+		p.Periods[i].Hourly = make([]protocol.StatsBucket, 24)
+		p.Periods[i].Weekday = make([]protocol.StatsBucket, 7)
+		labels[i] = make(map[string]*protocol.StatsLabel)
+	}
+	older := make(map[string]protocol.StatsDay)
 	for _, rec := range recs {
 		started := time.UnixMilli(rec.StartedMS).In(loc)
 		key := started.Format(dateLayout)
@@ -55,6 +62,12 @@ func (s *Store) Aggregate(now time.Time, loc *time.Location) protocol.StatsPaylo
 			daysAgo = DailyWindow - 1 - idx
 			p.Daily[idx].MS += rec.ElapsedMS
 			p.Daily[idx].N++
+		} else if key < p.Daily[0].Date {
+			day := older[key]
+			day.Date = key
+			day.MS += rec.ElapsedMS
+			day.N++
+			older[key] = day
 		}
 
 		addRange(&p.Totals.All, rec)
@@ -69,18 +82,28 @@ func (s *Store) Aggregate(now time.Time, loc *time.Location) protocol.StatsPaylo
 		}
 
 		label := strings.TrimSpace(rec.Label)
-		entry := labels[label]
-		if entry == nil {
-			entry = &protocol.StatsLabel{Label: label}
-			labels[label] = entry
-		}
-		entry.MS += rec.ElapsedMS
-		entry.N++
-		switch rec.Outcome {
-		case Completed:
-			entry.Completed++
-		case Stopped:
-			entry.Stopped++
+		for i, limit := range [...]int{7, 30, 90, 0} {
+			if limit != 0 && daysAgo >= limit {
+				continue
+			}
+			period := &p.Periods[i]
+			period.Hourly[hour].MS += rec.ElapsedMS
+			period.Hourly[hour].N++
+			period.Weekday[weekday].MS += rec.ElapsedMS
+			period.Weekday[weekday].N++
+			entry := labels[i][label]
+			if entry == nil {
+				entry = &protocol.StatsLabel{Label: label}
+				labels[i][label] = entry
+			}
+			entry.MS += rec.ElapsedMS
+			entry.N++
+			switch rec.Outcome {
+			case Completed:
+				entry.Completed++
+			case Stopped:
+				entry.Stopped++
+			}
 		}
 
 		if rec.ElapsedMS > p.Records.LongestMS {
@@ -95,17 +118,22 @@ func (s *Store) Aggregate(now time.Time, loc *time.Location) protocol.StatsPaylo
 		p.Records.BusiestWeekday = busiest(p.Weekday)
 		p.Records.BusiestHour = busiest(p.Hourly)
 	}
-	p.Labels = sortedLabels(labels, LabelCount)
+	for i := range p.Periods {
+		p.Periods[i].Labels = sortedLabels(labels[i], len(labels[i]))
+	}
+	allLabels := p.Periods[3].Labels
+	p.Labels = allLabels[:min(len(allLabels), LabelCount)]
+	for _, day := range older {
+		p.OlderDays = append(p.OlderDays, day)
+	}
+	sort.Slice(p.OlderDays, func(i, j int) bool { return p.OlderDays[i].Date < p.OlderDays[j].Date })
 
 	recent := append([]Record(nil), recs...)
 	sort.SliceStable(recent, func(i, j int) bool {
 		return recent[i].StartedMS > recent[j].StartedMS
 	})
-	if len(recent) > RecentCount {
-		recent = recent[:RecentCount]
-	}
 	for _, rec := range recent {
-		p.Recent = append(p.Recent, protocol.StatsEvent{
+		p.History = append(p.History, protocol.StatsEvent{
 			StartedMS: rec.StartedMS,
 			PlannedMS: rec.PlannedMS,
 			ElapsedMS: rec.ElapsedMS,
@@ -113,6 +141,7 @@ func (s *Store) Aggregate(now time.Time, loc *time.Location) protocol.StatsPaylo
 			Outcome:   string(rec.Outcome),
 		})
 	}
+	p.Recent = p.History[:min(len(p.History), RecentCount)]
 	return p
 }
 

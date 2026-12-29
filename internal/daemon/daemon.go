@@ -724,7 +724,7 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 		c.Send(protocol.NewState(d.Snapshot()))
 	case protocol.TypeGetStats:
 		if d.stats == nil {
-			c.Send(protocol.NewError(protocol.CodeInternal, "statistics unavailable"))
+			c.Send(protocol.NewError(protocol.CodeStatsUnavailable, "statistics unavailable"))
 			break
 		}
 		c.Send(protocol.NewStats(d.statsPayload()))

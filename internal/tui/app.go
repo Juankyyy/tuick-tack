@@ -129,6 +129,12 @@ const (
 	hitUpdateOpenFolder
 	hitUpdateRetry
 	hitStatsTab
+	hitStatsRange
+	hitStatsPreset
+	hitStatsClose
+	hitStatsOutcome
+	hitStatsPage
+	hitStatsDrill
 )
 
 // presetFocusList means the preset list owns the keyboard focus; any other
@@ -318,14 +324,21 @@ type Model struct {
 	// caches it; statsTab, statsRange and statsScroll are the view state.
 	// statsHeatHover is the day under the pointer in the activity heatmap and
 	// statsHeat is the geometry of the last heatmap drawn.
-	statsData      *protocol.StatsPayload
-	statsLoaded    bool
-	statsLoading   bool
-	statsTab       int
-	statsRange     int
-	statsScroll    int
-	statsHeatHover string
-	statsHeat      heatGrid
+	statsData        *protocol.StatsPayload
+	statsLoaded      bool
+	statsLoading     bool
+	statsTab         int
+	statsRange       int
+	statsScroll      int
+	statsHeatHover   string
+	statsHeat        heatGrid
+	statsDay         string
+	statsPreset      int
+	statsOutcome     int
+	statsHistoryPage int
+	statsFilter      string
+	statsFrom        int
+	statsError       copy.Key
 }
 
 // New creates the TUI model. It reads the per-user install entry so the update
@@ -509,6 +522,7 @@ func (m *Model) handleConnected(msg connectedMsg) tea.Cmd {
 		m.connected = false
 		m.connecting = false
 		m.checkingUpdate = false
+		m.statsLoading = false
 		if m.client != nil {
 			_ = m.client.Close()
 			m.client = nil
@@ -568,12 +582,7 @@ func (m *Model) handleServerEvent(msg serverEventMsg) tea.Cmd {
 	}
 	switch ev := msg.msg.(type) {
 	case protocol.StateMessage:
-		prev := m.state
-		hadState := m.hasState
 		m.applyState(ev)
-		if m.modal == modalStats && hadState && statsChanged(prev, ev) {
-			return tea.Batch(readCmd(m.client), m.requestStats())
-		}
 	case protocol.ConfigMessage:
 		m.applyConfig(ev)
 		if cmd := m.confirmMiniTimerTheme(ev); cmd != nil {
@@ -590,10 +599,9 @@ func (m *Model) handleServerEvent(msg serverEventMsg) tea.Cmd {
 			m.miniTimerQuit = false
 		}
 		switch {
-		case m.modal == modalStats:
-			m.modal = modalNone
+		case m.modal == modalStats && m.statsLoading && (ev.Code == protocol.CodeInvalidCommand || ev.Code == protocol.CodeStatsUnavailable):
 			m.statsLoading = false
-			m.showToast(copy.T(copy.StatsUnavailable))
+			m.statsError = copy.StatsUnavailable
 		case m.modal == modalUpdate && ev.Code == protocol.CodeInvalidCommand:
 			m.updateStep = updateStepFailed
 			m.updateErr = copy.T(m.updateText().unavailable)
@@ -603,11 +611,23 @@ func (m *Model) handleServerEvent(msg serverEventMsg) tea.Cmd {
 		default:
 			m.showToast(ev.Message)
 		}
+	case protocol.StatsChangedMessage:
+		if m.modal == modalStats {
+			return tea.Batch(readCmd(m.client), m.requestStats())
+		}
 	case protocol.StatsMessage:
+		m.statsLoading = false
+		if len(ev.Stats.Periods) != statsRangeCount {
+			m.statsData = nil
+			m.statsLoaded = false
+			m.statsError = copy.StatsOlderDaemon
+			break
+		}
 		payload := ev.Stats
 		m.statsData = &payload
 		m.statsLoaded = true
-		m.statsLoading = false
+		m.statsError = ""
+		m.clampStatsHistoryPage()
 		m.clampStatsScroll()
 	case protocol.UpdateMessage:
 		m.setUpdate(&ev.UpdatePayload)
@@ -1993,6 +2013,13 @@ func (m *Model) handleMouse(msg tea.MouseClickMsg) tea.Cmd {
 	if msg.Button != tea.MouseLeft {
 		return nil
 	}
+	if m.modal == modalStats && m.statsTab == statsTabActivity {
+		if day := m.heatDayAt(msg.X, msg.Y); day != "" {
+			m.statsDay = day
+			m.statsHeatHover = ""
+			return nil
+		}
+	}
 	for i := len(m.hits) - 1; i >= 0; i-- {
 		hit := m.hits[i]
 		if msg.X < hit.x || msg.X >= hit.x+hit.w || msg.Y < hit.y || msg.Y >= hit.y+hit.h {
@@ -2215,6 +2242,23 @@ func (m *Model) performHit(hit hitbox) tea.Cmd {
 		m.updateErr = ""
 	case hitStatsTab:
 		m.setStatsTab(hit.index)
+	case hitStatsRange:
+		m.setStatsRange(hit.index)
+	case hitStatsPreset:
+		m.openStatsPreset(hit.index)
+	case hitStatsClose:
+		m.closeStats()
+	case hitStatsOutcome:
+		m.cycleStatsOutcome()
+	case hitStatsPage:
+		m.moveStatsHistoryPage(hit.index)
+	case hitStatsDrill:
+		switch m.statsTab {
+		case statsTabActivity:
+			m.openStatsDay()
+		case statsTabPresets:
+			m.openStatsPreset(m.statsPreset)
+		}
 	}
 	return nil
 }

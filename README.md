@@ -95,7 +95,7 @@ validation and QA, and would be announced separately from the Windows releases.
 | **Always running** | The daemon owns the timer, so closing the TUI never stops a countdown. |
 | **Tray** | Start a preset, pause, resume, stop, dismiss a finished countdown, or open the TUI from the Windows system tray. |
 | **Mini timer** | Keep the countdown on the Windows taskbar or alongside the rustyfiles Dock, with smooth repositioning as Dock panels open, automatic monitor switching, and a separate theme. Configure it in **Settings → Mini timer**. |
-| **Statistics** | `s` opens a full-screen view with a range summary and recent daily focus, a heatmap of up to a year (53 weeks) with a per-day detail line, time by start hour and weekday, per-preset totals and the latest sessions. |
+| **Statistics** | `s` opens four panels with a shared 7-day, 30-day, 90-day or all-time period: focus and completion at a glance, a navigable focus calendar, a preset ranking and the retained session history. |
 | **At zero** | The selected sound at the chosen volume, an alert tray icon, and full-screen pixel-art confetti. On Windows the timer returns to idle within 30 seconds. |
 | **Sound pack** | Eight original sounds (Chime, Marimba, Digital, Deep, Pulse, Coin, Wave and Blip), loudness-matched so switching sounds does not change how loud the alert feels; 0–100% volume in 5% steps, with preview and mute. |
 | **Thirteen themes** | Catppuccin Mocha (default), Tokyo Night, Dracula, Material Palenight, Gruvbox, Nord, Everforest, Kanagawa, Rose Pine, Osaka Jade, Ristretto, Matte Black and Vantablack. Preview them in **Settings → Theme**. |
@@ -117,7 +117,7 @@ validation and QA, and would be announced separately from the Windows releases.
 | Idle | `←` `→` select a preset; `Enter` starts it when the duration field is empty; click a preset to start it directly; `p` manages presets |
 | Running / Paused | `Space` pause/resume; `←` `→` move between the buttons; `Enter` press the focused button; `Esc` ask to stop; `+` / `-` ±1 min |
 | Finished | `r` restart; `Enter` / `Esc` close the celebration (it also closes itself after 10 s) |
-| Statistics | `←` `→` or `Tab` switch section; `1`–`4` jump; `t` range in the overview (7/30/90 days or all time); `↑` `↓` `PgUp` `PgDn` `Home` `End` or the wheel scroll; hovering a day in the activity heatmap shows its detail; `Esc` or `s` close |
+| Statistics | `←` `→`, `Tab` or `1`–`4` switch section; `t` changes the shared period. In Activity, use `[`/`]` or click to select a day (`{`/`}` skip a week); in Presets, use `↑`/`↓`. `Enter` opens the selection’s sessions. In Sessions, `f` filters by outcome and `[`/`]` turn pages. Use `PgUp`, `PgDn`, `Home`, `End` or the wheel to scroll; `Esc` goes back or closes, and `s` closes directly. |
 | Themes panel | `↑` `↓` preview; `PgUp` `PgDn` `Home` `End` or the wheel move; `Enter` apply; `Esc` cancel |
 | Sound panel | `↑` `↓` select the sound; `←` `→` volume ±5%; `Space` preview; `m` mute; `Esc` close and stop the preview |
 | Settings | `↑` `↓` move; `←` `→` change a value; `Enter` or click to change a value or open a panel; `Esc` or **Back** returns from a panel; `Esc` or `c` closes Settings |
@@ -368,9 +368,12 @@ to light backgrounds.
 The daemon appends one line per finished countdown to `history.jsonl` (local time, planned and
 real elapsed time, label and outcome: completed, stopped or replaced). It keeps the newest 2000
 records and trims the file atomically; an unreadable file is backed up as
-`history.bad-<timestamp>.jsonl` and the history starts empty. The Statistics tab reads a
-precomputed summary over the pipe, so the TUI never parses the history. Nothing leaves the
-machine and there is no telemetry.
+`history.bad-<timestamp>.jsonl` and the history starts empty. The daemon sends period
+summaries and the retained sessions over the local pipe. Statistics groups sessions by
+start date and keeps column headings visible while you scroll. Actual focus time and
+planned duration have separate columns. Completion is
+completed divided by completed plus stopped; replaced sessions still contribute focus
+time and count toward the session total. Nothing leaves the machine and there is no telemetry.
 
 ### CLI flags
 

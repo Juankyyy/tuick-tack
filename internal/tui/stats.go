@@ -10,9 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"tuick-tack/internal/engine"
 	"tuick-tack/internal/protocol"
-	"tuick-tack/internal/stats"
 	"tuick-tack/internal/tui/canvas"
 	"tuick-tack/internal/tui/copy"
 	"tuick-tack/internal/tui/theme"
@@ -69,9 +67,7 @@ func (m *Model) openStats() tea.Cmd {
 	m.modal = modalStats
 	m.statsTab = statsTabOverview
 	m.statsRange = statsRange7
-	m.statsScroll = 0
-	m.statsHeatHover = ""
-	m.statsHeat = heatGrid{}
+	m.resetStatsSection()
 	return m.requestStats()
 }
 
@@ -81,22 +77,8 @@ func (m *Model) requestStats() tea.Cmd {
 		return nil
 	}
 	m.statsLoading = true
+	m.statsError = ""
 	return m.send(protocol.ClientMessage{Type: protocol.TypeGetStats})
-}
-
-// statsChanged reports whether a state snapshot may have added a record, so the
-// open Statistics tab refreshes itself without polling. A finish closes the tab
-// for the celebration; a stop or a tray replacement keeps it open.
-func statsChanged(prev, next protocol.StateMessage) bool {
-	wasActive := prev.Status == string(engine.Running) || prev.Status == string(engine.Paused)
-	if !wasActive {
-		return false
-	}
-	if next.Status == string(engine.Idle) {
-		return true
-	}
-	return next.Status == string(engine.Running) &&
-		(next.DurationMS != prev.DurationMS || next.Label != prev.Label)
 }
 
 func (m *Model) setStatsTab(tab int) {
@@ -104,8 +86,37 @@ func (m *Model) setStatsTab(tab int) {
 		return
 	}
 	m.statsTab = tab
+	m.resetStatsSection()
+}
+
+func (m *Model) resetStatsSection() {
 	m.statsScroll = 0
 	m.statsHeatHover = ""
+	m.statsHeat = heatGrid{}
+	m.statsDay = ""
+	m.statsPreset = 0
+	m.statsHistoryPage = 0
+	m.statsOutcome = 0
+	m.statsFilter = ""
+	m.statsFrom = -1
+}
+
+func (m *Model) setStatsRange(index int) {
+	if index != m.statsRange && index >= 0 && index < statsRangeCount {
+		m.statsRange = index
+		m.resetStatsSection()
+	}
+}
+
+func (m *Model) closeStats() {
+	if m.statsTab == statsTabRecent && m.statsFrom >= 0 {
+		m.statsTab = m.statsFrom
+		m.statsFrom = -1
+		m.statsScroll = 0
+		m.statsFilter = ""
+		return
+	}
+	m.modal = modalNone
 }
 
 func (m *Model) scrollStats(delta int) {
@@ -152,17 +163,38 @@ func (m *Model) statsPage() int {
 func (m *Model) handleStatsKey(key tea.Key) tea.Cmd {
 	text := key.Text
 	switch {
-	case key.Code == tea.KeyEscape || text == "s":
+	case text == "s":
 		m.modal = modalNone
+	case key.Code == tea.KeyEscape:
+		m.closeStats()
 	case key.Code == tea.KeyLeft:
 		m.setStatsTab((m.statsTab + statsTabCount - 1) % statsTabCount)
 	case key.Code == tea.KeyRight, key.Code == tea.KeyTab:
 		m.setStatsTab((m.statsTab + 1) % statsTabCount)
-	case text == "t" && m.statsTab == statsTabOverview:
-		// The range only summarizes the overview; on the other sections it
-		// would change a value that is not on screen.
-		m.statsRange = (m.statsRange + 1) % statsRangeCount
-		m.statsScroll = 0
+	case text == "t":
+		m.setStatsRange((m.statsRange + 1) % statsRangeCount)
+	case m.statsTab == statsTabActivity && key.Code == tea.KeyEnter:
+		m.openStatsDay()
+	case m.statsTab == statsTabActivity && text == "[":
+		m.moveStatsDay(-1)
+	case m.statsTab == statsTabActivity && text == "]":
+		m.moveStatsDay(1)
+	case m.statsTab == statsTabActivity && text == "{":
+		m.moveStatsDay(-7)
+	case m.statsTab == statsTabActivity && text == "}":
+		m.moveStatsDay(7)
+	case m.statsTab == statsTabRecent && text == "f":
+		m.cycleStatsOutcome()
+	case m.statsTab == statsTabRecent && text == "[":
+		m.moveStatsHistoryPage(-1)
+	case m.statsTab == statsTabRecent && text == "]":
+		m.moveStatsHistoryPage(1)
+	case m.statsTab == statsTabPresets && key.Code == tea.KeyEnter:
+		m.openStatsPreset(m.statsPreset)
+	case m.statsTab == statsTabPresets && key.Code == tea.KeyUp:
+		m.moveStatsPreset(-1)
+	case m.statsTab == statsTabPresets && key.Code == tea.KeyDown:
+		m.moveStatsPreset(1)
 	case len(text) == 1 && text[0] >= '1' && text[0] <= '4':
 		m.setStatsTab(int(text[0] - '1'))
 	case key.Code == tea.KeyUp:
@@ -187,7 +219,7 @@ func (m *Model) statsRect() rect {
 	baseW, baseH := m.viewSize()
 	// The year heatmap needs room for 53 two-cell days at 120 columns.
 	w := minInt(114, baseW-6)
-	h := minInt(26, baseH-2)
+	h := minInt(38, baseH-2)
 	if w < 24 {
 		w = baseW
 	}
@@ -200,8 +232,8 @@ func (m *Model) statsRect() rect {
 // statsContentArea returns the inner rectangle used by the section content.
 func (m *Model) statsContentArea() (x, w, y, h int) {
 	r := m.statsRect()
-	contentY := r.y + 3
-	return r.x + 2, r.w - 4, contentY, (r.y + r.h - 3) - contentY
+	contentY := r.y + 4
+	return r.x + 2, r.w - 4, contentY, (r.y + r.h - 2) - contentY
 }
 
 func (m *Model) statsLocation() *time.Location {
@@ -289,19 +321,6 @@ func statDuration(ms int64) string {
 	return fmt.Sprintf("%dh %02dm", hours, mins)
 }
 
-func statsTabKey(tab int) copy.Key {
-	switch tab {
-	case statsTabActivity:
-		return copy.StatsActivity
-	case statsTabPresets:
-		return copy.StatsPresets
-	case statsTabRecent:
-		return copy.StatsRecent
-	default:
-		return copy.StatsOverview
-	}
-}
-
 func (m *Model) statsRangeLabel() string {
 	switch m.statsRange {
 	case statsRange30:
@@ -368,7 +387,8 @@ func (m *Model) statsRows(w, h int) []statLine {
 	case statsTabPresets:
 		return m.statsPresetsRows(w)
 	case statsTabRecent:
-		return m.statsRecentRows(w)
+		rows, _ := m.statsSessionRows(w)
+		return rows
 	default:
 		return m.statsOverviewRows(w, h)
 	}
@@ -376,144 +396,136 @@ func (m *Model) statsRows(w, h int) []statLine {
 
 // statsHeader is a section title with a quiet right-aligned note.
 func (m *Model) statsHeader(left, right string, w int) statLine {
-	line := statLine{statTxt(" "+left, m.pal.Text)}
 	if right == "" {
-		return line
+		return statLine{statBold(" "+fitText(left, w-1), m.pal.Accent)}
 	}
-	pad := w - 1 - canvas.Width(left) - canvas.Width(right)
-	if pad < 1 {
-		pad = 1
-	}
-	line = append(line, statPad(pad), statTxt(right, m.pal.Muted))
-	return line
+	right = fitText(right, w/2)
+	left = fitText(left, w-2-canvas.Width(right))
+	return statLine{statBold(" "+left, m.pal.Accent), statPad(w - 1 - canvas.Width(left) - canvas.Width(right)), statTxt(right, m.pal.Muted)}
 }
 
 func (m *Model) statsOverviewRows(w, h int) []statLine {
-	p := m.statsData
 	kpi := m.statsKPILines(w)
-	rows := []statLine{
-		m.statsHeader(copy.T(copy.StatsOverview), m.statsRangeLabel(), w),
-	}
-	rows = append(rows, kpi...)
+	rows := append([]statLine{}, kpi...)
 	rows = append(rows, statLine{})
 
-	days := 7
-	barW := 2
-	gap := 1
-	weekdays := true
-	if m.statsRange != statsRange7 {
-		days = 30
-		barW = 1
-		weekdays = false
-	} else if fit := (w+gap)/7 - gap; fit > barW {
-		// Give the seven daily bars the room the terminal offers.
-		barW = minInt(8, fit)
+	chartW := w
+	if w >= 95 {
+		chartW = w - 34
 	}
-	cols := days
-	if fit := (w + gap) / (barW + gap); cols > fit {
-		cols = fit
+	window, span := m.statsTrend()
+	barW, gap := 1, 1
+	if len(window)*2-1 > chartW {
+		gap = 0
 	}
-	if cols < 1 {
-		cols = 1
-	}
-	window := p.Daily
-	if len(window) > cols {
-		window = window[len(window)-cols:]
+	if len(window) > 0 {
+		barW = max(1, min(8, (chartW+gap)/len(window)-gap))
 	}
 	vals := make([]int64, len(window))
-	var max int64
+	var peak int64
 	for i, day := range window {
 		vals[i] = day.MS
-		if day.MS > max {
-			max = day.MS
+		if day.MS > peak {
+			peak = day.MS
 		}
 	}
-	if max <= 0 {
-		max = 1
+	note := copy.T(copy.StatsMax, statDuration(peak))
+	if span > 1 {
+		note = copy.T(copy.StatsTrendBin, span)
 	}
-
-	// The bars are always the recent daily window; the section header shows
-	// the range the KPI above them summarizes.
-	note := copy.T(copy.StatsMax, statDuration(max)) + " · " + copy.T(copy.StatsLastDays, len(window))
-	rows = append(rows, m.statsHeader(copy.T(copy.StatsFocusPerDay), note, w))
-
-	// Reserve the fixed rows so the chart grows into whatever the terminal
-	// leaves without pushing the records off the sheet.
-	fixed := 1 + len(kpi) + 1 + 1 + 1 + 1 + 1
-	chartH := h - fixed
-	if chartH > 10 {
-		chartH = 10
+	chart := []statLine{m.statsHeader(copy.T(copy.StatsFocusPerDay), note, chartW)}
+	chartH := min(11, max(3, h-len(kpi)-9))
+	if m.statsRangeTotals().Sessions == 0 {
+		chart = append(chart, statLine{statTxt(" "+copy.T(copy.StatsNoPeriod), m.pal.Muted)})
+	} else {
+		chart = append(chart, statChart(m, statBars{
+			values:   vals,
+			max:      max(1, peak),
+			height:   chartH,
+			barW:     barW,
+			gap:      gap,
+			accent:   m.pal.Accent,
+			last:     m.pal.Accent2,
+			markLast: true,
+		})...)
+		chart = append(chart, m.statsDayLabels(window, barW, gap, m.statsRange == statsRange7))
 	}
-	if chartH < 3 {
-		chartH = 3
+	rec := m.statsData.Records
+	recordW := w
+	if chartW < w {
+		recordW = w - chartW - 3
 	}
-	rows = append(rows, statChart(m, statBars{
-		values:   vals,
-		max:      max,
-		height:   chartH,
-		barW:     barW,
-		gap:      gap,
-		accent:   m.pal.Accent,
-		last:     m.pal.Accent2,
-		markLast: true,
-	})...)
-	rows = append(rows, m.statsDayLabels(window, barW, gap, weekdays))
-	rows = append(rows, m.statsHeader(copy.T(copy.StatsRecordsHead), copy.T(copy.StatsRangeAll), w))
-	if rec := m.statsRecordsLine(w); len(rec) > 0 {
-		rows = append(rows, rec)
+	longest := copy.T(copy.StatsLongest, statDuration(rec.LongestMS))
+	if rec.LongestLabel != "" {
+		longest += " · " + rec.LongestLabel
+	}
+	records := []statLine{
+		m.statsHeader(copy.T(copy.StatsRecordsHead), "", w),
+		{statBold(" "+copy.T(copy.StatsStreak, rec.StreakDays), m.pal.Accent2)},
+		{statTxt(" "+copy.T(copy.StatsBestStreak, rec.BestStreakDays), m.pal.Text)},
+		{statTxt(" "+fitText(longest, recordW-1), m.pal.Text)},
+	}
+	if chartW == w {
+		rows = append(rows, chart...)
+		return append(append(rows, nil), records...)
+	}
+	for i := 0; i < len(chart) || i < len(records); i++ {
+		var line statLine
+		if i < len(chart) {
+			line = chart[i]
+		}
+		if i < len(records) {
+			line = append(line, statPad(chartW+3-lineWidth(line)))
+			line = append(line, records[i]...)
+		}
+		rows = append(rows, line)
 	}
 	return rows
 }
 
-// statsKPILines packs the summary into one line when it fits and into two when
-// the sheet is narrow, instead of letting the last figure get clipped.
 func (m *Model) statsKPILines(w int) []statLine {
 	tr := m.statsRangeTotals()
-	line := statLine{
-		statPad(1),
-		statBold(statDuration(tr.MS), m.pal.Text),
-		statTxt(" "+copy.T(copy.StatsFocused), m.pal.Muted),
-		statTxt(" · ", m.pal.Muted),
-		statBold(fmt.Sprintf("%d", tr.Sessions), m.pal.Text),
-		statTxt(" "+copy.T(copy.StatsSessions), m.pal.Muted),
+	value, completion := "—", ""
+	if n := tr.Completed + tr.Stopped; n > 0 {
+		value = fmt.Sprintf("%.0f%%", 100*float64(tr.Completed)/float64(n))
+		completion = copy.T(copy.StatsCompletionDetail, tr.Completed, n)
 	}
-	var parts []statLine
-	if done := tr.Completed + tr.Stopped; done > 0 {
-		pct := int(math.Round(100 * float64(tr.Completed) / float64(done)))
-		parts = append(parts, statLine{
-			statBold(fmt.Sprintf("%d%%", pct), m.pal.Text),
-			statTxt(" "+copy.T(copy.StatsOfFinished), m.pal.Muted),
-		})
+	activeDays := 0
+	for _, day := range m.statsPeriodDays() {
+		if day.N > 0 {
+			activeDays++
+		}
 	}
+	delta := ""
 	if m.statsRange != statsRangeAll {
-		days := m.statsRangeDays()
-		if prev := m.statsPrevMS(days); prev > 0 {
-			delta := int(math.Round(100 * float64(tr.MS-prev) / float64(prev)))
-			col := m.pal.Accent
-			if delta < 0 {
-				col = m.pal.Warn
+		if prev := m.statsPrevMS(m.statsRangeDays()); prev > 0 {
+			delta = fmt.Sprintf("%+.0f%%", 100*float64(tr.MS-prev)/float64(prev))
+			if w >= 60 {
+				delta += " " + copy.T(copy.StatsVsPrev, m.statsRangeLabel())
 			}
-			parts = append(parts, statLine{
-				statBold(fmt.Sprintf("%+d%%", delta), col),
-				statTxt(" "+copy.T(copy.StatsVsPrev, m.statsRangeLabel()), m.pal.Muted),
-			})
 		}
 	}
-	lines := []statLine{line}
-	for _, part := range parts {
-		last := len(lines) - 1
-		candidate := append(append(statLine{}, lines[last]...), statTxt(" · ", m.pal.Muted))
-		candidate = append(candidate, part...)
-		if lineWidth(candidate) <= w {
-			lines[last] = candidate
-			continue
-		}
-		if len(lines) == 1 {
-			next := append(statLine{statPad(1)}, part...)
-			if lineWidth(next) <= w {
-				lines = append(lines, next)
+	cards := [][3]string{
+		{copy.T(copy.StatsFocusTime), statDuration(tr.MS), delta},
+		{copy.T(copy.StatsSessionHeading), fmt.Sprint(tr.Sessions), copy.T(copy.StatsActiveDays, activeDays)},
+		{copy.T(copy.StatsCompletion), value, completion},
+	}
+	lines := make([]statLine, 3)
+	bg := theme.Lerp(m.pal.Panel, m.pal.Border, 0.22)
+	cardW := (w - 2) / 3
+	for _, card := range cards {
+		for row, text := range card {
+			fg := m.pal.Muted
+			if row == 1 {
+				fg = m.pal.Text
 			}
+			cell := statBG(padRight(" "+fitText(text, cardW-1), cardW), fg, bg)
+			cell.bold = row == 1
+			lines[row] = append(lines[row], cell, statPad(1))
 		}
+	}
+	for i := range lines {
+		lines[i] = lines[i][:len(lines[i])-1]
 	}
 	return lines
 }
@@ -649,50 +661,6 @@ func firstRunes(s string, n int) string {
 	return string(runes)
 }
 
-func (m *Model) statsRecordsLine(w int) statLine {
-	rec := m.statsData.Records
-	line := statLine{statPad(1)}
-	added := 0
-	// appendPart adds the first candidate that fits, so a long detail can fall
-	// back to its compact form instead of dropping the whole value.
-	appendPart := func(parts ...statLine) {
-		for _, part := range parts {
-			candidate := append(statLine{}, line...)
-			if added > 0 {
-				candidate = append(candidate, statTxt(" · ", m.pal.Muted))
-			}
-			candidate = append(candidate, part...)
-			if lineWidth(candidate) > w {
-				continue
-			}
-			line = candidate
-			added++
-			return
-		}
-	}
-	if rec.StreakDays > 0 {
-		appendPart(statLine{statBold(copy.T(copy.StatsStreak, rec.StreakDays), m.pal.Accent)})
-	}
-	appendPart(statLine{statTxt(copy.T(copy.StatsBestStreak, rec.BestStreakDays), m.pal.Muted)})
-	if rec.BusiestWeekday >= 0 && rec.BusiestHour >= 0 {
-		appendPart(statLine{statTxt(copy.T(copy.StatsBusiest,
-			copy.WeekdayShort(rec.BusiestWeekday), rec.BusiestHour), m.pal.Muted)})
-	}
-	longest := copy.T(copy.StatsLongest, statDuration(rec.LongestMS))
-	if rec.LongestLabel != "" {
-		appendPart(
-			statLine{statTxt(longest+" ("+fitText(rec.LongestLabel, 12)+")", m.pal.Muted)},
-			statLine{statTxt(longest, m.pal.Muted)},
-		)
-	} else {
-		appendPart(statLine{statTxt(longest, m.pal.Muted)})
-	}
-	if added == 0 {
-		return nil
-	}
-	return line
-}
-
 func (m *Model) statsActivityRows(w, h int) []statLine {
 	p := m.statsData
 	// statsMaxScroll also builds the rows; keep the drawn origin so a mouse
@@ -703,32 +671,33 @@ func (m *Model) statsActivityRows(w, h int) []statLine {
 		return nil
 	}
 	loc := m.statsLocation()
-	byDate := make(map[string]protocol.StatsDay, len(p.Daily))
+	byDate := make(map[string]protocol.StatsDay, len(p.Daily)+len(p.OlderDays))
+	for _, day := range p.OlderDays {
+		byDate[day.Date] = day
+	}
 	for _, day := range p.Daily {
 		byDate[day.Date] = day
 	}
-	now := m.now().In(loc)
-	today := time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, loc)
+	today := m.statsToday().In(loc)
+	start := m.statsCalendarStart()
 	thisMonday := today.AddDate(0, 0, -((int(today.Weekday()) + 6) % 7))
 
 	// At 120 columns each day gets two cells, which reads as a square in a
 	// terminal; narrower sheets keep one cell and show as many of the 53 weeks
 	// as fit.
 	cellW := 1
-	if w-3 >= heatWeeks*heatCellWide {
+	if m.statsRange != statsRangeAll || w-3 >= heatWeeks*heatCellWide {
 		cellW = heatCellWide
 	}
-	weeks := (w - 3) / cellW
-	if weeks > heatWeeks {
-		weeks = heatWeeks
-	}
-	if weeks < 1 {
-		weeks = 1
-	}
-	for weeks > 1 && 3+weeks*cellW > w {
-		weeks--
+	weeks := min(heatWeeks, max(1, (w-3)/cellW))
+	if m.statsRange != statsRangeAll {
+		weeks = min(weeks, 1+(m.statsRangeDays()+5-(int(today.Weekday())+6)%7)/7)
 	}
 	firstMonday := thisMonday.AddDate(0, 0, -7*(weeks-1))
+	selected := m.statsSelectedDay()
+	if selected.Before(firstMonday) {
+		firstMonday = selected.AddDate(0, 0, -(int(selected.Weekday())+6)%7)
+	}
 	firstKey := firstMonday.Format("2006-01-02")
 	todayKey := today.Format("2006-01-02")
 	if m.statsHeatHover != "" && (m.statsHeatHover < firstKey || m.statsHeatHover > todayKey) {
@@ -745,7 +714,7 @@ func (m *Model) statsActivityRows(w, h int) []statLine {
 		monday := firstMonday.AddDate(0, 0, 7*i)
 		for d := 0; d < heatDays; d++ {
 			day := monday.AddDate(0, 0, d)
-			if day.After(today) {
+			if day.Before(start) || day.After(today) {
 				continue
 			}
 			value := byDate[day.Format("2006-01-02")]
@@ -758,7 +727,7 @@ func (m *Model) statsActivityRows(w, h int) []statLine {
 	}
 	thresholds := heatThresholds(active)
 
-	rows := []statLine{m.statsHeader(copy.T(copy.StatsActivity), copy.T(copy.StatsWeeks, weeks), w)}
+	rows := []statLine{m.statsHeader(copy.T(copy.StatsCalendar), m.statsRangeLabel(), w)}
 	rows = append(rows, m.heatMonthLabels(firstMonday, weeks, cellW))
 
 	gridRow := len(rows)
@@ -775,16 +744,20 @@ func (m *Model) statsActivityRows(w, h int) []statLine {
 			day := firstMonday.AddDate(0, 0, 7*i+d)
 			key := day.Format("2006-01-02")
 			bg := m.heatColor(0)
-			if day.After(today) {
+			if day.Before(start) || day.After(today) {
 				// Leave the future days empty instead of a dark square.
 				bg = m.pal.Panel
 			} else if value := byDate[key]; value.MS > 0 {
 				bg = m.heatColor(heatLevel(value.MS, thresholds))
 			}
-			if key == m.statsHeatHover {
+			if key == m.statsHeatHover || day.Equal(selected) {
 				bg = theme.Lerp(bg, m.pal.Text, 0.32)
 			}
-			line = append(line, statBG(strings.Repeat(" ", cellW), m.pal.Text, bg))
+			tile := strings.Repeat(" ", cellW)
+			if day.Equal(selected) {
+				tile = padRight("·", cellW)
+			}
+			line = append(line, statBG(tile, m.pal.Text, bg))
 		}
 		rows = append(rows, line)
 	}
@@ -802,18 +775,19 @@ func (m *Model) statsActivityRows(w, h int) []statLine {
 	if h >= 16 {
 		rows = append(rows, statLine{})
 	}
-	rows = append(rows, m.statsHeader(copy.T(copy.StatsWhenFocus), copy.T(copy.StatsRangeAll), w))
+	rows = append(rows, m.statsHeader(copy.T(copy.StatsWhenFocus), m.statsRangeLabel(), w))
 
+	period := m.statsPeriod()
 	hourVals := make([]int64, 24)
 	for i := range hourVals {
-		if i < len(p.Hourly) {
-			hourVals[i] = p.Hourly[i].MS
+		if i < len(period.Hourly) {
+			hourVals[i] = period.Hourly[i].MS
 		}
 	}
 	weekdayVals := make([]int64, 7)
 	for i := range weekdayVals {
-		if i < len(p.Weekday) {
-			weekdayVals[i] = p.Weekday[i].MS
+		if i < len(period.Weekday) {
+			weekdayVals[i] = period.Weekday[i].MS
 		}
 	}
 	hourMax := maxValue(hourVals)
@@ -871,14 +845,6 @@ func (m *Model) statsActivityRows(w, h int) []statLine {
 		rows = append(rows, statLine{statPad(1), statTxt(weekdayAxis(), m.pal.Muted)})
 	}
 
-	if insight := m.statsInsightLine(w); insight != nil {
-		switch room := h - len(rows); {
-		case room >= 2:
-			rows = append(rows, statLine{}, insight)
-		case room == 1:
-			rows = append(rows, insight)
-		}
-	}
 	return rows
 }
 
@@ -1025,7 +991,7 @@ func (m *Model) heatDetailLine(w int, byDate map[string]protocol.StatsDay, today
 	loc := m.statsLocation()
 	key := m.statsHeatHover
 	if key == "" {
-		key = today.Format("2006-01-02")
+		key = m.statsSelectedDay().Format(statsDateLayout)
 	}
 	day, err := time.ParseInLocation("2006-01-02", key, loc)
 	if err != nil {
@@ -1044,7 +1010,7 @@ func (m *Model) heatDetailLine(w int, byDate map[string]protocol.StatsDay, today
 			statTxt(date, m.pal.Text),
 			statTxt(" · ", m.pal.Muted),
 		}
-		if entry.MS <= 0 {
+		if entry.N == 0 {
 			return append(line, statTxt(copy.T(copy.StatsNoSessions), m.pal.Muted))
 		}
 		word := copy.T(copy.StatsSessions)
@@ -1082,11 +1048,8 @@ func (m *Model) heatDayAt(x, y int) string {
 	}
 	week := (x - g.x) / g.cellW
 	day := y - g.y
-	loc := m.statsLocation()
-	now := m.now().In(loc)
-	today := time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, loc)
 	date := g.firstMon.AddDate(0, 0, week*heatDays+day)
-	if date.After(today) {
+	if date.Before(m.statsCalendarStart()) || date.After(m.statsToday()) {
 		return ""
 	}
 	return date.Format("2006-01-02")
@@ -1152,35 +1115,25 @@ func weekdayAxis() string {
 	return strings.Join(parts, " ")
 }
 
-func (m *Model) statsInsightLine(w int) statLine {
-	rec := m.statsData.Records
-	if rec.BusiestWeekday < 0 || rec.BusiestHour < 0 {
-		return nil
-	}
-	full := " " + copy.T(copy.StatsInsight, copy.WeekdayShort(rec.BusiestWeekday), rec.BusiestHour)
-	if canvas.Width(full) <= w {
-		return statLine{statTxt(full, m.pal.Muted)}
-	}
-	short := " " + copy.T(copy.StatsBusiest, copy.WeekdayShort(rec.BusiestWeekday), rec.BusiestHour)
-	if canvas.Width(short) <= w {
-		return statLine{statTxt(short, m.pal.Accent)}
-	}
-	return statLine{statTxt(fitText(short, w), m.pal.Muted)}
-}
-
 func (m *Model) statsPresetsRows(w int) []statLine {
-	p := m.statsData
-	rows := []statLine{
-		m.statsHeader(copy.T(copy.StatsPresetsHead), copy.T(copy.StatsRangeAll), w),
-		{},
-	}
-	if len(p.Labels) == 0 {
-		rows = append(rows, statLine{statTxt(" "+copy.T(copy.StatsEmptyTitle), m.pal.Muted)})
+	labels := m.statsPeriod().Labels
+	rows := []statLine{m.statsHeader(copy.T(copy.StatsPresetsHead), m.statsRangeLabel(), w)}
+	if len(labels) == 0 {
+		rows = append(rows, statLine{statTxt(" "+copy.T(copy.StatsNoPeriod), m.pal.Muted)})
 		return rows
 	}
-	max := maxValue(labelMS(p.Labels))
+	selected := min(m.statsPreset, len(labels)-1)
+	preset := labels[selected]
+	rows = append(rows, m.statsHeader(statsLabelName(preset.Label), "", w))
+	avg := statDuration(preset.MS / int64(max(1, preset.N)))
+	detail := copy.T(copy.StatsAvgSession, avg)
+	if n := preset.Completed + preset.Stopped; n > 0 {
+		detail += " · " + copy.T(copy.StatsPresetCompletion, preset.Completed, n)
+	}
+	rows = append(rows, statLine{statTxt(" "+fitText(detail, w-1), m.pal.Text)}, nil)
+	peak := maxValue(labelMS(labels))
 	track := theme.Lerp(m.pal.Panel, m.pal.Border, 0.7)
-	showRuns := w >= 46
+	showRuns := w >= 38
 	showPct := w >= 58
 	labelW := 10
 	if w >= 60 {
@@ -1189,10 +1142,16 @@ func (m *Model) statsPresetsRows(w int) []statLine {
 	if w >= 80 {
 		labelW = 18
 	}
-	for _, label := range p.Labels {
+	for i, label := range labels {
+		marker := "  "
+		ink := m.pal.Text
+		if i == selected {
+			marker = "› "
+			ink = m.pal.Accent2
+		}
 		line := statLine{
-			statPad(1),
-			statTxt(padRight(fitText(label.Label, labelW-1), labelW), m.pal.Text),
+			statTxt(marker, ink),
+			statBold(padRight(fitText(statsLabelName(label.Label), labelW-1), labelW), ink),
 		}
 		right := statLine{statTxt(padLeft(statDuration(label.MS), 7), m.pal.Text)}
 		if showRuns {
@@ -1216,15 +1175,13 @@ func (m *Model) statsPresetsRows(w int) []statLine {
 				)
 			}
 		}
-		barW := w - 1 - labelW - 1 - lineWidth(right)
+		barW := w - 2 - labelW - 1 - lineWidth(right)
 		if barW > 30 {
 			barW = 30
 		}
-		if barW < 4 {
-			barW = 4
-		}
-		fill := int(math.Round(float64(label.MS) / float64(max) * float64(barW)))
-		if fill < 1 {
+		barW = max(barW, 0)
+		fill := int(math.Round(float64(label.MS) / float64(peak) * float64(barW)))
+		if fill < 1 && label.MS > 0 {
 			fill = 1
 		}
 		if fill > barW {
@@ -1239,16 +1196,6 @@ func (m *Model) statsPresetsRows(w int) []statLine {
 		rows = append(rows, line)
 	}
 
-	rows = append(rows, statLine{})
-	footer := copy.T(copy.StatsMostUsed, p.Labels[0].Label)
-	if p.Totals.All.Sessions > 0 {
-		avg := p.Totals.All.MS / int64(p.Totals.All.Sessions)
-		extra := " · " + copy.T(copy.StatsAvgSession, statDuration(avg))
-		if canvas.Width(" "+footer+extra) <= w {
-			footer += extra
-		}
-	}
-	rows = append(rows, statLine{statTxt(" "+footer, m.pal.Muted)})
 	return rows
 }
 
@@ -1260,98 +1207,6 @@ func labelMS(labels []protocol.StatsLabel) []int64 {
 	return out
 }
 
-func (m *Model) statsRecentRows(w int) []statLine {
-	p := m.statsData
-	rows := []statLine{
-		m.statsHeader(copy.T(copy.StatsRecent), fmt.Sprintf("%d %s", p.Retained, copy.T(copy.StatsSessions)), w),
-		{},
-	}
-	// The label column is the first to go at narrow widths; the outcome tells
-	// more than the label when there is only room for one. The start column
-	// only grows when "yesterday" fits.
-	const plannedW = 7
-	whenW := 12
-	longWhen := false
-	if w >= 66 {
-		whenW = 15
-		longWhen = true
-	}
-	labelW := 10
-	if w >= 70 {
-		labelW = 16
-	}
-	if w >= 86 {
-		labelW = 20
-	}
-	showLabel := w >= 54
-	header := statLine{statPad(1)}
-	header = append(header,
-		statTxt(padRight(copy.T(copy.StatsWhen), whenW), m.pal.Muted),
-		statPad(1),
-		statTxt(padLeft(copy.T(copy.StatsPlanned), plannedW), m.pal.Muted),
-		statPad(1),
-	)
-	if showLabel {
-		header = append(header, statTxt(padRight(copy.T(copy.StatsLabel), labelW), m.pal.Muted), statPad(1))
-	}
-	header = append(header, statTxt(copy.T(copy.StatsOutcome), m.pal.Muted))
-	rows = append(rows, header)
-	outcomeW := w - 1 - whenW - 1 - plannedW - 1
-	if showLabel {
-		outcomeW -= labelW + 1
-	}
-	appendOutcome := func(line *statLine, text string, col color.RGBA) {
-		if outcomeW > 0 {
-			text = fitText(text, outcomeW)
-		}
-		*line = append(*line, statTxt(text, col))
-	}
-	for _, ev := range p.Recent {
-		line := statLine{statPad(1)}
-		line = append(line,
-			statTxt(padRight(m.statsWhen(ev.StartedMS, longWhen), whenW), m.pal.Text),
-			statPad(1),
-			statTxt(padLeft(fitText(statDuration(ev.PlannedMS), plannedW), plannedW), m.pal.Text),
-			statPad(1),
-		)
-		if showLabel {
-			line = append(line, statTxt(padRight(fitText(ev.Label, labelW-1), labelW), m.pal.Text), statPad(1))
-		}
-		elapsed := statDuration(ev.ElapsedMS)
-		switch ev.Outcome {
-		case string(stats.Completed):
-			appendOutcome(&line, copy.T(copy.StatsDone), m.pal.Accent)
-		case string(stats.Stopped):
-			appendOutcome(&line, copy.T(copy.StatsStopped, elapsed), m.pal.Warn)
-		default:
-			appendOutcome(&line, copy.T(copy.StatsReplaced, elapsed), m.pal.Accent2)
-		}
-		rows = append(rows, line)
-	}
-	rows = append(rows, statLine{})
-	rows = append(rows, statLine{statTxt(" "+copy.T(copy.StatsShowing, len(p.Recent), p.Retained), m.pal.Muted)})
-	return rows
-}
-
-func (m *Model) statsWhen(startedMS int64, long bool) string {
-	loc := m.statsLocation()
-	t := time.UnixMilli(startedMS).In(loc)
-	now := m.now().In(loc)
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
-	day := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
-	switch {
-	case day.Equal(today):
-		return copy.T(copy.StatsToday, t.Format("15:04"))
-	case day.Equal(today.AddDate(0, 0, -1)):
-		if long {
-			return copy.T(copy.StatsYesterday, t.Format("15:04"))
-		}
-		return copy.T(copy.StatsYesterdayShort, t.Format("15:04"))
-	default:
-		return fmt.Sprintf("%02d %s %s", t.Day(), copy.MonthShort(t.Month()), t.Format("15:04"))
-	}
-}
-
 // drawStats paints the whole tab: title, section content, tab bar and hint.
 func (m *Model) drawStats(c *canvas.Canvas, base rect) {
 	r := m.statsRect()
@@ -1359,6 +1214,15 @@ func (m *Model) drawStats(c *canvas.Canvas, base rect) {
 	x, w, y, h := m.statsContentArea()
 
 	switch {
+	case m.statsError != "":
+		m.statsHeat = heatGrid{}
+		m.drawCenteredIn(c, x, y+h/2, w, fitText(copy.T(m.statsError), w), canvas.Fg(m.pal.Warn))
+		if m.statsError == copy.StatsOlderDaemon {
+			m.drawCenteredIn(c, x, y+h/2+1, w, fitText(copy.T(copy.StatsRestartDaemon), w), canvas.Fg(m.pal.Muted))
+		}
+	case !m.connected && m.statsData == nil:
+		m.statsHeat = heatGrid{}
+		m.drawCenteredIn(c, x, y+h/2, w, copy.T(copy.Disconnected), canvas.Fg(m.pal.Warn))
 	case !m.statsLoaded || m.statsData == nil:
 		m.statsHeat = heatGrid{}
 		m.drawCenteredIn(c, x, y+h/2, w, copy.T(copy.StatsLoading), canvas.Fg(m.pal.Muted))
@@ -1366,9 +1230,15 @@ func (m *Model) drawStats(c *canvas.Canvas, base rect) {
 		m.statsHeat = heatGrid{}
 		m.drawCenteredIn(c, x, y+h/2-1, w, copy.T(copy.StatsEmptyTitle),
 			canvas.Style{FG: m.pal.Text, HasFG: true, Bold: true})
-		m.drawCenteredIn(c, x, y+h/2, w, copy.T(copy.StatsEmptyBody), canvas.Fg(m.pal.Muted))
+		m.drawCenteredIn(c, x, y+h/2, w, fitText(copy.T(copy.StatsEmptyBody), w), canvas.Fg(m.pal.Muted))
 	default:
-		rows := m.statsRows(w, h)
+		var rows []statLine
+		var dateRows []int
+		if m.statsTab == statsTabRecent {
+			rows, dateRows = m.statsSessionRows(w)
+		} else {
+			rows = m.statsRows(w, h)
+		}
 		scroll := m.statsScroll
 		if max := len(rows) - h; scroll > max {
 			scroll = max
@@ -1376,11 +1246,30 @@ func (m *Model) drawStats(c *canvas.Canvas, base rect) {
 		if scroll < 0 {
 			scroll = 0
 		}
-		for i := 0; i < h && scroll+i < len(rows); i++ {
-			m.drawStatLine(c, x, y+i, rows[scroll+i], w)
+		pinned := 0
+		first := scroll
+		if len(dateRows) > 0 {
+			for i := range statsSessionHeaderRows {
+				m.drawStatLine(c, x, y+i, rows[i], w)
+			}
+			pinned = statsSessionHeaderRows + 1
+			first += pinned
+			// Reuse the most recent date band above the first visible row.
+			// If the band is itself first, consume it instead of drawing it twice.
+			band := dateRows[sort.SearchInts(dateRows, first+1)-1]
+			m.drawStatLine(c, x, y+statsSessionHeaderRows, rows[band], w)
+			if first == band {
+				first++
+			}
+		}
+		for i, row := pinned, first; i < h && row < len(rows); i, row = i+1, row+1 {
+			m.drawStatLine(c, x, y+i, rows[row], w)
+			if m.statsTab == statsTabPresets && row >= 4 {
+				m.addHit(x, y+i, w, 1, hitStatsPreset, row-4)
+			}
 		}
 		if len(rows) > h {
-			m.drawStatsBar(c, r, y, h, scroll, len(rows))
+			m.drawStatsBar(c, r, y+pinned, h-pinned, scroll, len(rows)-pinned)
 		}
 		if m.statsTab == statsTabActivity && m.statsHeat.weeks > 0 {
 			m.statsHeat.x = x + 3
@@ -1388,25 +1277,51 @@ func (m *Model) drawStats(c *canvas.Canvas, base rect) {
 		}
 	}
 
-	m.drawStatsTabs(c, x, r.y+r.h-3, w)
-	hint := copy.T(copy.StatsHint)
-	narrow := copy.StatsHintShort
-	if m.statsTab != statsTabOverview {
-		hint = copy.T(copy.StatsHintSection)
-		narrow = copy.StatsHintNarrow
-		if m.statsTab == statsTabActivity {
-			hint = copy.T(copy.StatsHintActivity)
-		}
+	m.drawStatsTabs(c, x, r.y+2, w)
+	m.drawStatsRanges(c, x, r.y+1, w)
+	if m.statsTab == statsTabRecent && m.statsData != nil && m.statsError == "" {
+		m.statsSessionControls(c, x, r.y+3, w)
+	} else {
+		c.Text(x, r.y+3, strings.Repeat("─", w), canvas.Fg(m.pal.Border))
 	}
-	if canvas.Width(hint) > w {
-		hint = copy.T(narrow)
+	close := copy.T(copy.StatsClose)
+	if m.statsFrom >= 0 {
+		close = copy.T(copy.StatsBack)
+	}
+	hint := copy.T(copy.StatsScrollKeys)
+	drill := ""
+	switch m.statsTab {
+	case statsTabActivity:
+		hint = copy.T(copy.StatsCalendarKeys)
+	case statsTabPresets:
+		hint = copy.T(copy.StatsPresetKeys)
+	}
+	if m.connected && !m.statsLoading && m.statsError == "" && m.statsData != nil && m.statsData.Retained > 0 &&
+		(m.statsTab == statsTabActivity || m.statsTab == statsTabPresets && len(m.statsPeriod().Labels) > 0) {
+		drill = copy.T(copy.StatsViewSessions)
+		if canvas.Width(hint+" · "+drill+" "+close) > w {
+			drill = copy.T(copy.StatsViewLog)
+		}
+		hint += " · "
+	}
+	if m.connected && m.statsLoading && m.statsLoaded {
+		hint = copy.T(copy.StatsRefresh)
 	}
 	hintCol := m.pal.Muted
 	if !m.connected {
 		hint = copy.T(copy.Disconnected)
 		hintCol = m.pal.Danger
 	}
-	m.drawCenteredIn(c, x, r.y+r.h-2, w, fitText(hint, w), canvas.Fg(hintCol))
+	footer := r.y + r.h - 2
+	c.Text(x, footer, fitText(hint, w-canvas.Width(close)-1), canvas.Fg(hintCol))
+	if drill != "" {
+		dx := x + canvas.Width(hint)
+		c.Text(dx, footer, drill, canvas.Fg(m.pal.Accent))
+		m.addHit(dx, footer, canvas.Width(drill), 1, hitStatsDrill, 0)
+	}
+	cx := x + w - canvas.Width(close)
+	c.Text(cx, footer, close, canvas.Fg(m.pal.Accent))
+	m.addHit(cx, footer, canvas.Width(close), 1, hitStatsClose, 0)
 }
 
 func (m *Model) drawStatLine(c *canvas.Canvas, x, y int, line statLine, w int) {
@@ -1421,6 +1336,10 @@ func (m *Model) drawStatLine(c *canvas.Canvas, x, y int, line statLine, w int) {
 			HasFG: cell.hasFG,
 			HasBG: cell.hasBG,
 			Bold:  cell.bold,
+		}
+		if !st.HasBG {
+			st.BG = m.pal.Panel
+			st.HasBG = true
 		}
 		for _, r := range cell.text {
 			if col >= x+w {
@@ -1461,53 +1380,44 @@ func (m *Model) drawStatsBar(c *canvas.Canvas, r rect, y, h, scroll, total int) 
 }
 
 func (m *Model) drawStatsTabs(c *canvas.Canvas, x, y, w int) {
-	names := make([]string, statsTabCount)
-	for i := range names {
-		names[i] = copy.T(statsTabKey(i))
+	var keys = [statsTabCount]copy.Key{copy.StatsOverview, copy.StatsActivity, copy.StatsPresets, copy.StatsRecent}
+	if w < 42 {
+		keys[statsTabOverview] = copy.StatsSummary
+		keys[statsTabRecent] = copy.StatsLog
 	}
-	measure := func(sep string, marker bool) int {
-		total := 0
-		for i, name := range names {
-			if i > 0 {
-				total += canvas.Width(sep)
-			}
-			total += canvas.Width(name)
-			if marker && i == m.statsTab {
-				total += 2
-			}
+	for i := 0; i < statsTabCount; i++ {
+		name := fmt.Sprintf("%d %s", i+1, copy.T(keys[i]))
+		if w >= 50 {
+			name = " " + name + " "
 		}
-		return total
-	}
-	sep := " · "
-	marker := true
-	total := measure(sep, marker)
-	if total > w {
-		sep = " "
-		total = measure(sep, marker)
-	}
-	if total > w {
-		marker = false
-		total = measure(sep, marker)
-	}
-	cx := x + (w-total)/2
-	if cx < x {
-		cx = x
-	}
-	for i, name := range names {
-		if i > 0 {
-			c.Text(cx, y, sep, canvas.Fg(m.pal.Muted))
-			cx += canvas.Width(sep)
-		}
-		if marker && i == m.statsTab {
-			c.Text(cx, y, "› ", canvas.Fg(m.pal.Accent))
-			cx += 2
-		}
-		st := canvas.Fg(theme.Lerp(m.pal.BG, m.pal.Muted, 0.7))
+		st := canvas.Fg(m.pal.Muted)
 		if i == m.statsTab {
-			st = canvas.Style{FG: m.pal.Accent, HasFG: true, Bold: true}
+			st = canvas.Full(m.pal.Accent, theme.Lerp(m.pal.Panel, m.pal.Border, 0.4))
+			st.Bold = true
 		}
-		c.Text(cx, y, name, st)
-		m.addHit(cx, y, canvas.Width(name), 1, hitStatsTab, i)
-		cx += canvas.Width(name)
+		c.Text(x, y, name, st)
+		m.addHit(x, y, canvas.Width(name), 1, hitStatsTab, i)
+		x += canvas.Width(name) + 1
 	}
+}
+
+func (m *Model) drawStatsRanges(c *canvas.Canvas, x, y, w int) {
+	labels := [...]string{
+		copy.T(copy.StatsPeriodShort, 7), copy.T(copy.StatsPeriodShort, 30),
+		copy.T(copy.StatsPeriodShort, 90), copy.T(copy.StatsAllShort),
+	}
+	right := x + w
+	for i := len(labels) - 1; i >= 0; i-- {
+		label := labels[i]
+		st := canvas.Fg(m.pal.Muted)
+		if i == m.statsRange {
+			label = "[" + label + "]"
+			st = canvas.Style{FG: m.pal.Accent2, HasFG: true, Bold: true}
+		}
+		right -= canvas.Width(label)
+		c.Text(right, y, label, st)
+		m.addHit(right, y, canvas.Width(label), 1, hitStatsRange, i)
+		right--
+	}
+	c.Text(right-3, y, "[t]", canvas.Fg(m.pal.Muted))
 }

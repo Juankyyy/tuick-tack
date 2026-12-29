@@ -104,7 +104,8 @@ const (
 	TypeGetStats = "get_stats"
 	// TypeStats is the reply to get_stats and is sent only to the client that
 	// asked, like update_result.
-	TypeStats = "stats"
+	TypeStats        = "stats"
+	TypeStatsChanged = "stats_changed"
 )
 
 const (
@@ -288,9 +289,18 @@ type StatsMessage struct {
 	Stats StatsPayload `json:"stats"`
 }
 
+const CodeStatsUnavailable = "stats_unavailable"
+
 func (StatsMessage) isServerMessage() {}
 
-// StatsPayload is the whole Statistics tab in one message (~24 KiB).
+// StatsChangedMessage invalidates a displayed history snapshot.
+type StatsChangedMessage struct {
+	Type string `json:"type"`
+}
+
+func (StatsChangedMessage) isServerMessage() {}
+
+// StatsPayload is one consistent snapshot of the retained history.
 type StatsPayload struct {
 	// Daily covers the last 371 local days, oldest first.
 	Daily []StatsDay `json:"daily"`
@@ -308,6 +318,19 @@ type StatsPayload struct {
 	Totals StatsTotals `json:"totals"`
 	// Retained is how many records the store kept.
 	Retained int `json:"retained"`
+	// History is bounded by the store's cap, newest first. Recent remains
+	// available to clients that only know the original summary.
+	History []StatsEvent `json:"history,omitempty"`
+	// OlderDays extends Daily with active dates preceding its calendar window.
+	OlderDays []StatsDay `json:"older_days,omitempty"`
+	// Periods contains breakdowns for 7, 30, 90 days and all retained history.
+	Periods []StatsPeriod `json:"periods,omitempty"`
+}
+
+type StatsPeriod struct {
+	Hourly  []StatsBucket `json:"hourly"`
+	Weekday []StatsBucket `json:"weekday"`
+	Labels  []StatsLabel  `json:"labels"`
 }
 
 // StatsDay is one local calendar day of focus time.
@@ -617,6 +640,8 @@ func DecodeServer(data []byte) (ServerMessage, error) {
 			return nil, err
 		}
 		return m, nil
+	case TypeStatsChanged:
+		return StatsChangedMessage{Type: TypeStatsChanged}, nil
 	default:
 		return IgnoredMessage{}, nil
 	}

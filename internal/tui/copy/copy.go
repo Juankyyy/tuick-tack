@@ -149,61 +149,96 @@ const (
 	ControlsPausedShort   = Key("controls.paused.short")
 	ControlsFinishedShort = Key("controls.finished.short")
 
-	StatsTitle          = Key("stats.title")
-	StatsOverview       = Key("stats.overview")
-	StatsActivity       = Key("stats.activity")
-	StatsPresets        = Key("stats.presets")
-	StatsRecent         = Key("stats.recent")
-	StatsRange7         = Key("stats.range.7")
-	StatsRange30        = Key("stats.range.30")
-	StatsRange90        = Key("stats.range.90")
-	StatsRangeAll       = Key("stats.range.all")
-	StatsLoading        = Key("stats.loading")
-	StatsUnavailable    = Key("stats.unavailable")
-	StatsFocused        = Key("stats.focused")
-	StatsSessions       = Key("stats.sessions")
-	StatsSession        = Key("stats.session")
-	StatsCompleted      = Key("stats.completed")
-	StatsOfFinished     = Key("stats.of.finished")
-	StatsVsPrev         = Key("stats.vs.prev")
-	StatsStreak         = Key("stats.streak")
-	StatsBestStreak     = Key("stats.best.streak")
-	StatsLongest        = Key("stats.longest")
-	StatsBusiest        = Key("stats.busiest")
-	StatsFocusPerDay    = Key("stats.focus.day")
-	StatsLastDays       = Key("stats.last.days")
-	StatsRecordsHead    = Key("stats.records")
-	StatsMax            = Key("stats.max")
-	StatsHeatLess       = Key("stats.heat.less")
-	StatsHeatMore       = Key("stats.heat.more")
-	StatsWhenFocus      = Key("stats.when.focus")
-	StatsByHour         = Key("stats.by.hour")
-	StatsByWeekday      = Key("stats.by.weekday")
-	StatsNoSessions     = Key("stats.no.sessions")
-	StatsInsight        = Key("stats.insight")
-	StatsWeeks          = Key("stats.weeks")
-	StatsPresetsHead    = Key("stats.presets.header")
-	StatsRuns           = Key("stats.runs")
-	StatsMostUsed       = Key("stats.most.used")
-	StatsAvgSession     = Key("stats.avg")
-	StatsWhen           = Key("stats.when")
-	StatsPlanned        = Key("stats.planned")
-	StatsLabel          = Key("stats.label")
-	StatsOutcome        = Key("stats.outcome")
-	StatsDone           = Key("stats.done")
-	StatsStopped        = Key("stats.stopped")
-	StatsReplaced       = Key("stats.replaced")
-	StatsToday          = Key("stats.today")
-	StatsYesterday      = Key("stats.yesterday")
-	StatsYesterdayShort = Key("stats.yesterday.short")
-	StatsShowing        = Key("stats.showing")
-	StatsEmptyTitle     = Key("stats.empty.title")
-	StatsEmptyBody      = Key("stats.empty.body")
-	StatsHint           = Key("stats.hint")
-	StatsHintSection    = Key("stats.hint.section")
-	StatsHintActivity   = Key("stats.hint.activity")
-	StatsHintNarrow     = Key("stats.hint.narrow")
-	StatsHintShort      = Key("stats.hint.short")
+	StatsTitle            = Key("stats.title")
+	StatsOverview         = Key("stats.overview")
+	StatsActivity         = Key("stats.activity")
+	StatsPresets          = Key("stats.presets")
+	StatsRecent           = Key("stats.recent")
+	StatsRange7           = Key("stats.range.7")
+	StatsRange30          = Key("stats.range.30")
+	StatsRange90          = Key("stats.range.90")
+	StatsRangeAll         = Key("stats.range.all")
+	StatsLoading          = Key("stats.loading")
+	StatsUnavailable      = Key("stats.unavailable")
+	StatsFocused          = Key("stats.focused")
+	StatsSessions         = Key("stats.sessions")
+	StatsSession          = Key("stats.session")
+	StatsCompleted        = Key("stats.completed")
+	StatsOfFinished       = Key("stats.of.finished")
+	StatsVsPrev           = Key("stats.vs.prev")
+	StatsStreak           = Key("stats.streak")
+	StatsBestStreak       = Key("stats.best.streak")
+	StatsLongest          = Key("stats.longest")
+	StatsBusiest          = Key("stats.busiest")
+	StatsFocusPerDay      = Key("stats.focus.day")
+	StatsLastDays         = Key("stats.last.days")
+	StatsRecordsHead      = Key("stats.records")
+	StatsMax              = Key("stats.max")
+	StatsHeatLess         = Key("stats.heat.less")
+	StatsHeatMore         = Key("stats.heat.more")
+	StatsWhenFocus        = Key("stats.when.focus")
+	StatsByHour           = Key("stats.by.hour")
+	StatsByWeekday        = Key("stats.by.weekday")
+	StatsNoSessions       = Key("stats.no.sessions")
+	StatsInsight          = Key("stats.insight")
+	StatsWeeks            = Key("stats.weeks")
+	StatsPresetsHead      = Key("stats.presets.header")
+	StatsRuns             = Key("stats.runs")
+	StatsMostUsed         = Key("stats.most.used")
+	StatsAvgSession       = Key("stats.avg")
+	StatsWhen             = Key("stats.when")
+	StatsPlanned          = Key("stats.planned")
+	StatsLabel            = Key("stats.label")
+	StatsOutcome          = Key("stats.outcome")
+	StatsDone             = Key("stats.done")
+	StatsStopped          = Key("stats.stopped")
+	StatsReplaced         = Key("stats.replaced")
+	StatsToday            = Key("stats.today")
+	StatsYesterday        = Key("stats.yesterday")
+	StatsYesterdayShort   = Key("stats.yesterday.short")
+	StatsShowing          = Key("stats.showing")
+	StatsQuickCountdown   = Key("stats.quick_countdown")
+	StatsAnyOutcome       = Key("stats.any_outcome")
+	StatsOutcomeCompleted = Key("stats.outcome_completed")
+	StatsOutcomeStopped   = Key("stats.outcome_stopped")
+	StatsOutcomeReplaced  = Key("stats.outcome_replaced")
+	StatsSessionCount     = Key("stats.session_count")
+	StatsNoMatches        = Key("stats.no_matches")
+	StatsNoPeriod         = Key("stats.no_period")
+	StatsActiveDays       = Key("stats.active_days")
+	StatsCompletionDetail = Key("stats.completion_detail")
+	StatsFocusTime        = Key("stats.focus_time")
+	StatsCompletion       = Key("stats.completion")
+	StatsRefresh          = Key("stats.refresh")
+	StatsBack             = Key("stats.back")
+	StatsPeriodShort      = Key("stats.period_short")
+	StatsViewSessions     = Key("stats.view_sessions")
+	StatsCalendarKeys     = Key("stats.calendar_keys")
+	StatsElapsed          = Key("stats.elapsed")
+	StatsStart            = Key("stats.start")
+	StatsSessionColumn    = Key("stats.session_column")
+	StatsSessionShort     = Key("stats.session_short")
+	StatsPlanShort        = Key("stats.plan_short")
+	StatsSessionHeading   = Key("stats.session_heading")
+	StatsTrendBin         = Key("stats.trend_bin")
+	StatsCalendar         = Key("stats.calendar")
+	StatsPresetCompletion = Key("stats.preset_completion")
+	StatsPresetKeys       = Key("stats.preset_keys")
+	StatsScrollKeys       = Key("stats.scroll_keys")
+	StatsAllShort         = Key("stats.all_short")
+	StatsClose            = Key("stats.close")
+	StatsSummary          = Key("stats.summary")
+	StatsLog              = Key("stats.log")
+	StatsOlderDaemon      = Key("stats.older_daemon")
+	StatsRestartDaemon    = Key("stats.restart_daemon")
+	StatsViewLog          = Key("stats.view_log")
+	StatsEmptyTitle       = Key("stats.empty.title")
+	StatsEmptyBody        = Key("stats.empty.body")
+	StatsHint             = Key("stats.hint")
+	StatsHintSection      = Key("stats.hint.section")
+	StatsHintActivity     = Key("stats.hint.activity")
+	StatsHintNarrow       = Key("stats.hint.narrow")
+	StatsHintShort        = Key("stats.hint.short")
 
 	WeekdayMon = Key("weekday.mon")
 	WeekdayTue = Key("weekday.tue")
@@ -669,61 +704,96 @@ var texts = map[Key]string{
 	ControlsPausedShort:   "[Space] resume · [?] help",
 	ControlsFinishedShort: "[r] restart · [?] help",
 
-	StatsTitle:          "Statistics",
-	StatsOverview:       "overview",
-	StatsActivity:       "activity",
-	StatsPresets:        "presets",
-	StatsRecent:         "recent",
-	StatsRange7:         "7 days",
-	StatsRange30:        "30 days",
-	StatsRange90:        "90 days",
-	StatsRangeAll:       "all time",
-	StatsLoading:        "Loading…",
-	StatsUnavailable:    "Statistics are not available",
-	StatsFocused:        "focused",
-	StatsSessions:       "sessions",
-	StatsSession:        "session",
-	StatsCompleted:      "completed",
-	StatsOfFinished:     "of finished",
-	StatsVsPrev:         "vs prev %s",
-	StatsStreak:         "%d-day streak",
-	StatsBestStreak:     "best %d",
-	StatsLongest:        "longest %s",
-	StatsBusiest:        "busiest weekday %s · %02d:00",
-	StatsFocusPerDay:    "focus per day",
-	StatsLastDays:       "last %d days",
-	StatsRecordsHead:    "records",
-	StatsMax:            "max %s",
-	StatsHeatLess:       "less",
-	StatsHeatMore:       "more",
-	StatsWhenFocus:      "when you focus",
-	StatsByHour:         "start hour",
-	StatsByWeekday:      "weekday",
-	StatsNoSessions:     "no sessions",
-	StatsInsight:        "your busiest weekday is %s · %02d:00",
-	StatsWeeks:          "%d weeks",
-	StatsPresetsHead:    "presets by total focus",
-	StatsRuns:           "sessions",
-	StatsMostUsed:       "top: %s",
-	StatsAvgSession:     "avg session %s",
-	StatsWhen:           "started",
-	StatsPlanned:        "planned",
-	StatsLabel:          "label",
-	StatsOutcome:        "outcome",
-	StatsDone:           "✓ completed",
-	StatsStopped:        "· stopped at %s",
-	StatsReplaced:       "· replaced at %s",
-	StatsToday:          "today %s",
-	StatsYesterday:      "yesterday %s",
-	StatsYesterdayShort: "yest %s",
-	StatsShowing:        "showing %d of %d sessions",
-	StatsEmptyTitle:     "No sessions yet",
-	StatsEmptyBody:      "Finish or stop a countdown and it lands here.",
-	StatsHint:           "[←/→] section · [t] range · [↑/↓] scroll · [Esc] close",
-	StatsHintSection:    "[←/→] section · [↑/↓] scroll · [Esc] close",
-	StatsHintActivity:   "[←/→] section · [↑/↓] scroll · [mouse] day · [Esc] close",
-	StatsHintNarrow:     "[←/→] · [↑/↓] scroll · [Esc] close",
-	StatsHintShort:      "[←/→] section · [Esc] close",
+	StatsTitle:            "Statistics",
+	StatsOverview:         "Overview",
+	StatsActivity:         "Activity",
+	StatsPresets:          "Presets",
+	StatsRecent:           "Sessions",
+	StatsRange7:           "7 days",
+	StatsRange30:          "30 days",
+	StatsRange90:          "90 days",
+	StatsRangeAll:         "all time",
+	StatsLoading:          "Loading…",
+	StatsUnavailable:      "Statistics are not available",
+	StatsFocused:          "focused",
+	StatsSessions:         "sessions",
+	StatsSession:          "session",
+	StatsCompleted:        "completed",
+	StatsOfFinished:       "of finished",
+	StatsVsPrev:           "vs prev %s",
+	StatsStreak:           "%d-day streak",
+	StatsBestStreak:       "best %d",
+	StatsLongest:          "longest %s",
+	StatsBusiest:          "busiest weekday %s · %02d:00",
+	StatsFocusPerDay:      "Focus trend",
+	StatsLastDays:         "last %d days",
+	StatsRecordsHead:      "All-time records",
+	StatsMax:              "max %s",
+	StatsHeatLess:         "less",
+	StatsHeatMore:         "more",
+	StatsWhenFocus:        "when you focus",
+	StatsByHour:           "start hour",
+	StatsByWeekday:        "weekday",
+	StatsNoSessions:       "no sessions",
+	StatsInsight:          "your busiest weekday is %s · %02d:00",
+	StatsWeeks:            "%d weeks",
+	StatsPresetsHead:      "Focus by preset",
+	StatsRuns:             "sessions",
+	StatsMostUsed:         "top: %s",
+	StatsAvgSession:       "avg session %s",
+	StatsWhen:             "started",
+	StatsPlanned:          "Planned",
+	StatsLabel:            "label",
+	StatsOutcome:          "Outcome",
+	StatsDone:             "✓ completed",
+	StatsStopped:          "· stopped at %s",
+	StatsReplaced:         "· replaced at %s",
+	StatsToday:            "today %s",
+	StatsYesterday:        "yesterday %s",
+	StatsYesterdayShort:   "yest %s",
+	StatsShowing:          "showing %d of %d sessions",
+	StatsQuickCountdown:   "Quick countdown",
+	StatsAnyOutcome:       "All outcomes",
+	StatsOutcomeCompleted: "Completed",
+	StatsOutcomeStopped:   "Stopped",
+	StatsOutcomeReplaced:  "Replaced",
+	StatsSessionCount:     "%d sessions",
+	StatsNoMatches:        "No sessions match these filters.",
+	StatsNoPeriod:         "No sessions in this period.",
+	StatsActiveDays:       "%d active days",
+	StatsCompletionDetail: "%d of %d",
+	StatsFocusTime:        "Focus time",
+	StatsCompletion:       "Completion",
+	StatsRefresh:          "Refreshing…",
+	StatsBack:             "[Esc] Back",
+	StatsPeriodShort:      "%dd",
+	StatsViewSessions:     "[Enter] Sessions",
+	StatsCalendarKeys:     "[ / ] day",
+	StatsElapsed:          "Elapsed",
+	StatsStart:            "Start",
+	StatsSessionColumn:    "Session",
+	StatsSessionShort:     "Name",
+	StatsPlanShort:        "Plan",
+	StatsSessionHeading:   "Sessions",
+	StatsTrendBin:         "%d days / bar",
+	StatsCalendar:         "Focus calendar",
+	StatsPresetCompletion: "%d/%d complete",
+	StatsPresetKeys:       "[↑/↓] preset",
+	StatsScrollKeys:       "[↑/↓] Scroll",
+	StatsAllShort:         "All",
+	StatsClose:            "[Esc] Close",
+	StatsSummary:          "Summary",
+	StatsLog:              "Log",
+	StatsOlderDaemon:      "Statistics need a newer daemon.",
+	StatsRestartDaemon:    "Use Shift+Q, then reopen Tuick-Tack.",
+	StatsViewLog:          "[Enter] Log",
+	StatsEmptyTitle:       "No sessions yet",
+	StatsEmptyBody:        "Finish or stop a countdown and it lands here.",
+	StatsHint:             "[←/→] section · [t] range · [↑/↓] scroll · [Esc] close",
+	StatsHintSection:      "[←/→] section · [↑/↓] scroll · [Esc] close",
+	StatsHintActivity:     "[←/→] section · [↑/↓] scroll · [mouse] day · [Esc] close",
+	StatsHintNarrow:       "[←/→] · [↑/↓] scroll · [Esc] close",
+	StatsHintShort:        "[←/→] section · [Esc] close",
 
 	WeekdayMon: "Mon",
 	WeekdayTue: "Tue",
