@@ -27,6 +27,20 @@ func TestMiniTimerPanel(t *testing.T) {
 				t.Errorf("panel at %dx%d missing %q", size[0], size[1], copy.T(key))
 			}
 		}
+		lines := strings.Split(frame, "\n")
+		previewTop := strings.Index(frame, "╭")
+		if previewTop < 0 {
+			t.Fatalf("missing preview frame at %dx%d", size[0], size[1])
+		}
+		top := strings.Count(frame[:previewTop], "\n")
+		if top < 2 || top+8 >= len(lines) ||
+			!strings.Contains(lines[top-2], copy.T(copy.MiniTimerFollowTUI)) ||
+			!strings.Contains(lines[top+1], "▀") ||
+			!strings.Contains(lines[top+5], "▀") ||
+			!strings.Contains(lines[top+6], "╰") ||
+			!strings.Contains(lines[top+8], copy.T(copy.Close)) {
+			t.Errorf("preview at %dx%d should show four clock rows and a progress row, with space above and below", size[0], size[1])
+		}
 
 		m.handleMiniTimerKey(tea.Key{Code: tea.KeyUp})
 		m.handleMiniTimerKey(tea.Key{Code: tea.KeyRight})

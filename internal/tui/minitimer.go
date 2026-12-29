@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"time"
 
 	"charm.land/bubbletea/v2"
@@ -122,7 +123,7 @@ func (m *Model) changeMiniTimerRow() tea.Cmd {
 }
 
 func (m *Model) drawMiniTimer(c *canvas.Canvas, base rect) {
-	r := m.modalRect(base, 54, 20)
+	r := m.modalRect(base, 54, 18)
 	m.drawOverlay(c, r, m.settingsPanelTitle(copy.MiniTimerTitle))
 
 	settings := m.cfg.MiniTimerSettings()
@@ -178,16 +179,13 @@ func (m *Model) drawMiniTimer(c *canvas.Canvas, base rect) {
 	preview := minitimer.Render(engine.State{
 		Status: engine.Running, Duration: 5 * time.Minute, Remaining: 3*time.Minute + 24*time.Second,
 	}, pal, 0)
-	// The preview's pixels fit the 48-column layout with a one-cell border.
-	x, y := r.x+(r.w-preview.W)/2, r.y+8
-	c.Box(x-1, y-1, preview.W+2, preview.H+2, pal.Border, pal.Panel)
-	c.Blit(preview, x, y)
+	drawMiniTimerPreview(c, r.x+(r.w-preview.W)/2, r.y+9, preview, pal)
 
 	hint := copy.MiniTimerHint
 	if m.miniTimerRow == miniTimerThemeRow {
 		hint = copy.MiniTimerThemeHint
 	}
-	y = r.y + r.h - 2
+	y := r.y + r.h - 2
 	bx := m.drawOverlayButton(c, r.x+r.w-2, y, m.settingsPanelExitLabel(copy.Close), hitClose)
 	if m.miniTimerPreview {
 		bx = m.drawOverlayButton(c, bx-2, y, copy.T(copy.Apply), hitMiniTimerThemeApply)
@@ -198,4 +196,31 @@ func (m *Model) drawMiniTimer(c *canvas.Canvas, base rect) {
 	} else {
 		m.drawHelpHint(c, r.x+2, y, bx-r.x-4, copy.T(hint))
 	}
+}
+
+func drawMiniTimerPreview(c *canvas.Canvas, x, y int, pixels *canvas.Canvas, pal theme.Theme) {
+	c.Box(x-1, y-1, pixels.W+2, (pixels.H+1)/2+2, pal.Border, pal.Panel)
+	for row := 0; row < pixels.H; row += 2 {
+		for col := 0; col < pixels.W; col++ {
+			top := miniTimerPixelColor(pixels.At(col, row), pal.Panel)
+			bottom := miniTimerPixelColor(pixels.At(col, row+1), pal.Panel)
+			// Two square widget pixels fit into one tall terminal cell.
+			if top == bottom {
+				c.Set(x+col, y+row/2, ' ', canvas.Bg(top))
+			} else {
+				c.Set(x+col, y+row/2, '▀', canvas.Full(top, bottom))
+			}
+		}
+	}
+}
+
+func miniTimerPixelColor(pixel canvas.Cell, panel color.RGBA) color.RGBA {
+	// Match the native widget, which paints foreground over background.
+	if pixel.HasFG {
+		return pixel.FG
+	}
+	if pixel.HasBG {
+		return pixel.BG
+	}
+	return panel
 }

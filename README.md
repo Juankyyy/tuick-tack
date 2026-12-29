@@ -226,8 +226,8 @@ Open **Settings → Mini timer** (or press `w`). These preferences are saved by 
 - **Show over fullscreen** is off by default. Turning it on lets the widget try to stay on
   top in borderless fullscreen; Windows may prevent it in exclusive fullscreen. A normal
   maximized window leaves the widget where it is if the taskbar is still available.
-- **Theme** defaults to **Follow TUI**. Use `←` / `→` on that row to preview a theme and
-  `Enter` to apply it to the widget.
+- **Theme** defaults to **Follow TUI**. Use `←` / `→` on that row to see the theme on a
+  sample countdown with the widget's proportions, then press `Enter` to apply it.
 
 The widget appears while a countdown is running, paused or finished. When it opens or
 closes it fades over about 160 ms while sliding a few pixels vertically, and it respects
