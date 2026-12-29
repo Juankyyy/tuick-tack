@@ -23,22 +23,22 @@ const (
 	StatusOffline    = Key("status.offline")
 	StatusConnecting = Key("status.connecting")
 
-	ReadyTitle       = Key("ready.title")
-	ReadyMeta        = Key("ready.meta")
-	InputPlaceholder = Key("input.placeholder")
-	FinishedTitle    = Key("finished.title")
-	FinishedMeta     = Key("finished.meta")
-	EndsAt           = Key("ends.at")
-	TimeAt           = Key("time.at")
-	HeaderOnHold     = Key("header.onhold")
-	HeaderNoTimer    = Key("header.notimer")
-	Completed        = Key("completed")
-	UpdateAvailable  = Key("update.available")
-	UpdateShort      = Key("update.short")
-	UpdateArrow      = Key("update.arrow")
-	UpdateChecking   = Key("update.checking")
-	UpdateHint       = Key("hint.update")
-	UpdateHintNew    = Key("hint.update.new")
+	InputPlaceholder    = Key("input.placeholder")
+	DurationField       = Key("input.field")
+	StartDuration       = Key("input.start")
+	StartSelectedPreset = Key("input.start.preset")
+	AddPresetChip       = Key("presets.add.chip")
+	FinishedTitle       = Key("finished.title")
+	FinishedSummary     = Key("finished.summary")
+	FinishedMeta        = Key("finished.meta")
+	EndsAt              = Key("ends.at")
+	TimeAt              = Key("time.at")
+	HeaderOnHold        = Key("header.onhold")
+	Completed           = Key("completed")
+	UpdateAvailable     = Key("update.available")
+	UpdateShort         = Key("update.short")
+	UpdateArrow         = Key("update.arrow")
+	UpdateChecking      = Key("update.checking")
 
 	UpdateFromTo             = Key("update.fromto")
 	UpdateTypeSetup          = Key("update.type.setup")
@@ -141,6 +141,7 @@ const (
 	HeroBingo        = Key("hero.finished.bingo")
 	LabelFocus       = Key("label.focus")
 	RepeatHint       = Key("hint.repeat")
+	Stop             = Key("controls.stop")
 	CloseHint        = Key("hint.close")
 
 	ControlsIdleShort     = Key("controls.idle.short")
@@ -502,22 +503,22 @@ var texts = map[Key]string{
 	StatusOffline:    "offline",
 	StatusConnecting: "connecting",
 
-	ReadyTitle:       "Ready when you are",
-	ReadyMeta:        "Type a duration or pick a preset",
-	InputPlaceholder: "25 · 12:30 · 90s · 1h30m",
-	FinishedTitle:    "%s completed",
-	FinishedMeta:     "[r] repeat · [Enter] close",
-	EndsAt:           "ends at %s",
-	TimeAt:           "at %s",
-	HeaderOnHold:     "on hold",
-	HeaderNoTimer:    "no countdown",
-	Completed:        "%s completed",
-	UpdateAvailable:  "Update available",
-	UpdateShort:      "Update",
-	UpdateArrow:      "→",
-	UpdateChecking:   "Checking for updates…",
-	UpdateHint:       "[u] check for updates",
-	UpdateHintNew:    "[u] update to %s",
+	InputPlaceholder:    "25 · 12:30 · 90s · 1h30m",
+	DurationField:       "Duration (25m)",
+	StartDuration:       "[Enter] Start",
+	StartSelectedPreset: "[Enter] Start preset",
+	AddPresetChip:       "+ Add",
+	FinishedTitle:       "%s completed",
+	FinishedSummary:     "%s completed · %s",
+	FinishedMeta:        "[r] restart · [Enter] close",
+	EndsAt:              "ends at %s",
+	TimeAt:              "at %s",
+	HeaderOnHold:        "on hold",
+	Completed:           "%s completed",
+	UpdateAvailable:     "Update available",
+	UpdateShort:         "Update",
+	UpdateArrow:         "→",
+	UpdateChecking:      "Checking for updates…",
 
 	UpdateFromTo:             "%s → %s",
 	UpdateTypeSetup:          "Setup",
@@ -600,13 +601,13 @@ var texts = map[Key]string{
 	NotifyFailedBody:         "Could not reach GitHub. Try again later.",
 
 	ControlsIdle:     "[p] presets · [s] stats · [?] help · [q] quit",
-	ControlsRunning:  "[←/→] move · [Enter] use · [Space] pause · [Esc] cancel",
-	ControlsPaused:   "[←/→] move · [Enter] use · [Space] resume · [Esc] cancel",
-	ControlsFinished: "[s] stats · [?] help · [q] quit",
+	ControlsRunning:  "[←/→] move · [Enter] use · [Space] pause · [Esc] stop",
+	ControlsPaused:   "[←/→] move · [Enter] use · [Space] resume · [Esc] stop",
+	ControlsFinished: "[s] stats · [?] help",
 	CompactIdle:      "[Enter] start · [←→] preset · [q] quit",
-	CompactRunning:   "[Space] pause · [Esc] cancel · [q] quit",
-	CompactPaused:    "[Space] resume · [Esc] cancel · [q] quit",
-	CompactFinished:  "[r] repeat · [Enter] close · [q] quit",
+	CompactRunning:   "[Space] pause · [Esc] stop · [q] quit",
+	CompactPaused:    "[Space] resume · [Esc] stop · [q] quit",
+	CompactFinished:  "[r] restart · [Enter] close · [q] quit",
 	CompactStopHint:  "[Enter] yes · [Esc] no",
 	HeroFinished:     "TIME'S UP!",
 	HeroDone:         "DONE!",
@@ -615,13 +616,14 @@ var texts = map[Key]string{
 	HeroTheEnd:       "THE END!",
 	HeroBingo:        "BINGO!",
 	LabelFocus:       "Focus",
-	RepeatHint:       "repeat",
-	CloseHint:        "close",
+	RepeatHint:       "Restart",
+	Stop:             "Stop",
+	CloseHint:        "Close",
 
 	ControlsIdleShort:     "[p] presets · [?] help",
 	ControlsRunningShort:  "[Space] pause · [?] help",
 	ControlsPausedShort:   "[Space] resume · [?] help",
-	ControlsFinishedShort: "[?] help · [q] quit",
+	ControlsFinishedShort: "[r] restart · [?] help",
 
 	StatsTitle:          "Statistics",
 	StatsOverview:       "overview",
@@ -766,9 +768,9 @@ var texts = map[Key]string{
 
 	HelpStart:             "[Enter] start the duration",
 	HelpPause:             "[Space] pause or resume",
-	HelpCancel:            "[Esc] cancel (asks first)",
+	HelpCancel:            "[Esc] stop (asks first)",
 	HelpAdjust:            "[+/-] adjust one minute",
-	HelpRepeat:            "[r] repeat when it finishes",
+	HelpRepeat:            "[r] restart when it finishes",
 	HelpFormats:           "25 · 12:30 · 90s · 1h30m",
 	HelpPickPreset:        "[←/→] pick a preset",
 	HelpPresets:           "[p] presets",
@@ -789,8 +791,8 @@ var texts = map[Key]string{
 	HelpClose:             "[Esc] or [Enter] closes this help",
 
 	HelpNarrowStartPause:   "[Enter] start · [Space] pause",
-	HelpNarrowCancelAdjust: "[Esc] cancel · [+/-] 1 min",
-	HelpNarrowRepeat:       "[r] repeat",
+	HelpNarrowCancelAdjust: "[Esc] stop · [+/-] 1 min",
+	HelpNarrowRepeat:       "[r] restart",
 	HelpNarrowPanels:       "[p] presets · [v] sound",
 	HelpNarrowPanelsMore:   "[s] stats · [u] update · [m] mute",
 	HelpNarrowDisplay:      "[t] themes (idle only) · [b] background",
@@ -820,7 +822,7 @@ var texts = map[Key]string{
 	ErrorDuration:   "Use 25, 12:30, 90s or 1h30m",
 	ErrorLabel:      "Name must be 1-32 characters",
 	ErrorPresets:    "You can keep up to 16 presets",
-	ErrorNoPreset:   "No preset selected",
+	ErrorNoPreset:   "Enter a duration or add a preset",
 	ErrorOffline:    "The daemon is offline",
 	ErrorOpenURL:    "Could not open GitHub",
 	ErrorOpenFolder: "Could not open the Downloads folder",

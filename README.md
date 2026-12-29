@@ -91,7 +91,7 @@ validation and QA, and would be announced separately from the Windows releases.
 |---|---|
 | **Presets** | 5, 10 and 15 minutes out of the box. Create, edit and delete your own. |
 | **Free-form durations** | `25`, `12:30`, `90s`, `1h30m`, `1:02:03` — from one second to 24 hours. |
-| **Full control** | Pause, resume, add or subtract a minute, and repeat. |
+| **Full control** | Pause, resume, stop, add or subtract a minute, and restart. |
 | **Always running** | The daemon owns the timer, so closing the TUI never stops a countdown. |
 | **Tray** | Start a preset, pause, resume, stop, dismiss a finished countdown, or open the TUI from the Windows system tray. |
 | **Mini timer** | Keep the countdown on the Windows taskbar or alongside the rustyfiles Dock, with automatic monitor switching and a separate theme. Configure it in **Settings → Mini timer**. |
@@ -112,11 +112,11 @@ validation and QA, and would be announced separately from the Windows releases.
 
 | Context | Keys |
 |---|---|
-| Idle | Digits, `:`, `h`, `m`, `s` type a duration; `Backspace` deletes; `Enter` starts |
+| Idle | Type a duration directly (for example, `25m`); `Backspace` deletes; `Enter` or click the start hint to start it |
 | On the main screen | `c` or click **[c] Settings**; `s` statistics; `u` check/install update; `?` help; `q` close |
-| Idle | `←` `→` select a preset; `p` manage presets |
-| Running / Paused | `Space` pause/resume; `←` `→` move between the buttons; `Enter` press the focused button; `Esc` confirm cancel; `+` / `-` ±1 min |
-| Finished | `r` repeat; `Enter` / `Esc` close the celebration (it also closes itself after 10 s) |
+| Idle | `←` `→` select a preset; `Enter` starts it when the duration field is empty; click a preset to start it directly; `p` manages presets |
+| Running / Paused | `Space` pause/resume; `←` `→` move between the buttons; `Enter` press the focused button; `Esc` ask to stop; `+` / `-` ±1 min |
+| Finished | `r` restart; `Enter` / `Esc` close the celebration (it also closes itself after 10 s) |
 | Statistics | `←` `→` or `Tab` switch section; `1`–`4` jump; `t` range in the overview (7/30/90 days or all time); `↑` `↓` `PgUp` `PgDn` `Home` `End` or the wheel scroll; hovering a day in the activity heatmap shows its detail; `Esc` or `s` close |
 | Themes panel | `↑` `↓` preview; `PgUp` `PgDn` `Home` `End` or the wheel move; `Enter` apply; `Esc` cancel |
 | Sound panel | `↑` `↓` select the sound; `←` `→` volume ±5%; `Space` preview; `m` mute; `Esc` close and stop the preview |
@@ -319,7 +319,7 @@ keeps its block shadow, which turns light gray on a light terminal. The four-row
 shadow. The finish flash is skipped while the confetti still plays.
 
 With `none`, the text that floats directly on the terminal (wordmark, version, state, subline,
-label, meta, input, key hints, update notice, status and compact fallback) gets a tight black
+label, duration field, key hints, update notice, status and compact fallback) gets a tight black
 backing with one cell of margin and light theme ink. Press `n` to turn the bands off; the daemon
 remembers the choice. The countdown, progress bar, chips, buttons and modals never get a band.
 With the bands off, the TUI asks the terminal for its real background color (OSC 11) and adapts
@@ -431,7 +431,7 @@ Feedback and safety:
 - On finish the daemon increments `finish_seq` once, plays the selected sound at the
   configured volume and updates the tray; the TUI celebrates when it sees the new
   sequence and dismisses the finished screen on its own after ten seconds (a manual close or
-  repeat wins; an open modal postpones it until the modal closes).
+  restart wins; an open modal postpones it until the modal closes).
 - The daemon also records finished sessions and aggregates them for `get_stats`; the
   Statistics tab is a view over that summary and adds no timer truth of its own.
 

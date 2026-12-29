@@ -346,7 +346,7 @@ func TestQuitAllDuringReconnectQuitsTheNewDaemon(t *testing.T) {
 func TestViewIdle(t *testing.T) {
 	m, _ := testModel(80, 24)
 	plain := assertFrame(t, m, 80, 24)
-	for _, want := range []string{"tuick·tack", "5 min", "12:30", "[p] presets", copy.T(copy.ControlsIdle)} {
+	for _, want := range []string{"tuick·tack", "5 min", copy.T(copy.DurationField), "[p] presets", copy.T(copy.ControlsIdle)} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("idle view missing %q", want)
 		}
@@ -1078,12 +1078,6 @@ func TestKeyHintsSitBelowPresets(t *testing.T) {
 		if l.statusY != l.hintY-1 {
 			t.Fatalf("%dx%d status row = %d, want %d", tc.w, tc.h, l.statusY, l.hintY-1)
 		}
-		if l.subHintY != l.hintY+2 {
-			t.Fatalf("%dx%d sub-hint row = %d, want %d", tc.w, tc.h, l.subHintY, l.hintY+2)
-		}
-		if l.subHintY >= tc.h {
-			t.Fatalf("%dx%d sub-hint row = %d, outside the frame", tc.w, tc.h, l.subHintY)
-		}
 		if l.hintY >= tc.h {
 			t.Fatalf("%dx%d hint row = %d, outside the frame", tc.w, tc.h, l.hintY)
 		}
@@ -1097,27 +1091,15 @@ func TestKeyHintsSitBelowPresets(t *testing.T) {
 		if hintLine != l.hintY {
 			t.Fatalf("%dx%d hints render at row %d, want %d", tc.w, tc.h, hintLine, l.hintY)
 		}
-		if strings.Contains(lines[l.hintY+1], copy.T(copy.UpdateHint)) {
-			t.Fatalf("%dx%d update hint should have a blank row above it", tc.w, tc.h)
-		}
-		if !strings.Contains(lines[l.subHintY], copy.T(copy.UpdateHint)) {
-			t.Fatalf("%dx%d sub-hint missing at row %d: %q", tc.w, tc.h, l.subHintY, lines[l.subHintY])
-		}
-		if strings.Index(lines[l.hintY], copy.T(copy.UpdateHint)) >= 0 {
-			t.Fatalf("%dx%d update hint should be below the key line", tc.w, tc.h)
+		if strings.Contains(strings.Join(lines, "\n"), copy.T(copy.HelpUpdate)) {
+			t.Fatalf("%dx%d main screen should only advertise available updates", tc.w, tc.h)
 		}
 	}
 }
 
-func TestMinimumStageFitsAndDropsMeta(t *testing.T) {
+func TestMinimumStageFits(t *testing.T) {
 	m, _ := testModel(48, 22)
 	l := m.layout(48, 22)
-	if l.metaY != -1 {
-		t.Fatalf("metaY = %d, want -1 in the tight layout", l.metaY)
-	}
-	if l.subHintY != -1 {
-		t.Fatalf("subHintY = %d, want -1 in the tight layout", l.subHintY)
-	}
 	if l.chipsY >= l.statusY || l.statusY >= l.hintY || l.hintY >= 21 {
 		t.Fatalf("tight rows need room below the hints: chips=%d status=%d hint=%d",
 			l.chipsY, l.statusY, l.hintY)
@@ -1130,25 +1112,9 @@ func TestMinimumStageFitsAndDropsMeta(t *testing.T) {
 	if !strings.Contains(lines[l.hintY], "[p] presets") {
 		t.Fatalf("hints missing at row %d: %q", l.hintY, lines[l.hintY])
 	}
-	if strings.Contains(strings.Join(lines, "\n"), copy.T(copy.UpdateHint)) {
-		t.Fatal("the tight layout should omit the secondary update hint")
-	}
-	if strings.Contains(strings.Join(lines, "\n"), copy.T(copy.ReadyMeta)) {
-		t.Fatal("the tight layout should drop the meta line")
-	}
-
-	m.width, m.height = 48, 27
-	if l := m.layout(48, 27); l.metaY < 0 {
-		t.Fatal("the roomy layout should restore the meta line from 27 rows")
-	}
-	if l := m.layout(48, 27); l.subHintY != l.hintY+2 {
-		t.Fatalf("48x27 sub-hint row = %d, hint = %d", l.subHintY, l.hintY)
-	}
-	if !strings.Contains(strings.Join(render(m), "\n"), copy.T(copy.ReadyMeta)) {
-		t.Fatal("27 rows should render the meta line")
-	}
-	if !strings.Contains(strings.Join(render(m), "\n"), copy.T(copy.UpdateHint)) {
-		t.Fatal("27 rows should render the secondary update hint")
+	if !strings.Contains(lines[l.inputY], copy.T(copy.DurationField)) ||
+		!strings.Contains(lines[l.inputY], copy.T(copy.StartSelectedPreset)) {
+		t.Fatalf("duration and its Enter action must fit at minimum size: %q", lines[l.inputY])
 	}
 }
 
@@ -1251,7 +1217,7 @@ func TestViewRunningPaused(t *testing.T) {
 		m, _ := testModel(size[0], size[1])
 		applyRunning(m)
 		plain := assertFrame(t, m, size[0], size[1])
-		for _, want := range []string{"RUNNING", "5 min", "ends at", "pause", "cancel", copy.T(copy.ControlsRunning)} {
+		for _, want := range []string{"RUNNING", "5 min", "ends at", "pause", copy.T(copy.Stop), copy.T(copy.ControlsRunning)} {
 			if !strings.Contains(plain, want) {
 				t.Errorf("running view missing %q", want)
 			}
@@ -1281,41 +1247,33 @@ func TestViewRunningPaused(t *testing.T) {
 	}
 }
 
-func TestRunningPausedLayoutDropsMeta(t *testing.T) {
-	// Running and paused use the tight bar-to-controls spacing at every
-	// height, so the block centres on its real height instead of reserving
-	// a phantom meta row under the progress bar. The sub-hint stays.
-	for _, tc := range []struct {
-		w, h                   int
-		gap                    int
-		heroY, barY, controlsY int
-	}{
-		{80, 24, 1, 5, 14, 17},
-		{80, 30, 1, 8, 18, 21},
-		{120, 40, 2, 10, 22, 27},
-	} {
-		m, _ := testModel(tc.w, tc.h)
+func TestRunningPausedKeepControlPositions(t *testing.T) {
+	for _, size := range [][2]int{{48, 22}, {80, 24}, {109, 30}, {120, 40}} {
+		w, h := size[0], size[1]
+		m, _ := testModel(w, h)
 		applyRunning(m)
-		for _, status := range []string{"running", "paused"} {
-			m.state.Status = status
-			l := m.layout(tc.w, tc.h)
-			if l.metaY != -1 {
-				t.Errorf("%dx%d %s metaY = %d, want -1 (meta dropped)", tc.w, tc.h, status, l.metaY)
-			}
-			if l.heroY != tc.heroY || l.barY != tc.barY || l.controlsY != tc.controlsY {
-				t.Errorf("%dx%d %s rows hero/bar/controls = %d/%d/%d, want %d/%d/%d",
-					tc.w, tc.h, status, l.heroY, l.barY, l.controlsY, tc.heroY, tc.barY, tc.controlsY)
-			}
-			if got, want := l.controlsY-l.barY, 2*tc.gap+1; got != want {
-				t.Errorf("%dx%d %s controls are %d rows under the bar, want tight %d", tc.w, tc.h, status, got, want)
-			}
-			if (l.subHintY >= 0) == l.low {
-				t.Errorf("%dx%d %s should keep the sub-hint only in the roomy view", tc.w, tc.h, status)
-			}
+		lines := strings.Split(assertFrame(t, m, w, h), "\n")
+		running := m.layout(w, h)
+		if running.barY >= running.labelY || running.labelY >= running.controlsY || running.hintY >= h-1 {
+			t.Fatalf("%dx%d running rows overlap or are out of bounds: %+v", w, h, running)
 		}
-		m.state.Status = string(engine.Idle)
-		if l := m.layout(tc.w, tc.h); (l.metaY >= 0) == l.low {
-			t.Errorf("%dx%d idle metaY = %d, want the meta line only in the roomy view", tc.w, tc.h, l.metaY)
+		heroW := m.drawHero(canvas.New(w, h), running)
+		bar := []rune(lines[running.barY])
+		left := (w - heroW) / 2
+		if bar[left] != '█' || bar[left+heroW-1] != '░' ||
+			strings.ContainsAny(string(bar[:left])+string(bar[left+heroW:]), "░█┆") {
+			t.Fatalf("%dx%d progress bar does not match the centered clock: %q", w, h, bar)
+		}
+		hits := append([]hitbox(nil), m.hits...)
+		m.state.Status = string(engine.Paused)
+		assertFrame(t, m, w, h)
+		if paused := m.layout(w, h); paused != running {
+			t.Fatalf("%dx%d pause moved the timer layout: %+v -> %+v", w, h, running, paused)
+		}
+		for i, hit := range hits {
+			if hit.y == running.controlsY && m.hits[i] != hit {
+				t.Fatalf("%dx%d pause moved a button: %+v -> %+v", w, h, hit, m.hits[i])
+			}
 		}
 	}
 }
@@ -1325,7 +1283,7 @@ func TestViewFinishedAndCelebrationOnce(t *testing.T) {
 	applyRunning(m)
 	m.applyState(protocol.StateMessage{
 		Type: protocol.TypeState, Status: "finished",
-		DurationMS: 300000, RemainingMS: 0, Label: "5 min", FinishSeq: 1,
+		DurationMS: 300000, RemainingMS: 0, Label: "Deep work", FinishSeq: 1,
 	})
 	if !m.celebrating {
 		t.Fatal("finish should start the celebration")
@@ -1336,7 +1294,7 @@ func TestViewFinishedAndCelebrationOnce(t *testing.T) {
 	plain := assertFrame(t, m, 80, 24)
 	// The header keeps the status copy; the hero word is drawn in blocks, so
 	// its literal text never appears in the frame.
-	for _, want := range []string{"TIME'S UP!", "5 min completed", "repeat", "close", copy.T(copy.ControlsFinished)} {
+	for _, want := range []string{"TIME'S UP!", "Deep work completed · 5 min", copy.T(copy.RepeatHint), "close", copy.T(copy.ControlsFinished)} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("finished view missing %q", want)
 		}
@@ -1458,23 +1416,15 @@ func TestCountdownScaleFitsAvailableWidth(t *testing.T) {
 				if wantH == bigfont.GlyphH {
 					gap++ // the extra shadow row sits before the blank row
 				}
-				if l.barY-l.heroY != wantH+gap || l.inputY != l.barY+2 || l.hintY >= tc.height-1 {
+				if l.inputY-l.heroY != wantH+gap+2 || l.hintY >= tc.height-1 {
 					t.Fatalf("low layout lost its spacing: %+v", l)
 				}
 				if l.chipsY != l.inputY+1 || l.hintY != l.chipsY+2 || l.statusY != l.chipsY+1 {
 					t.Fatalf("shortcuts should sit one separator row below the presets: %+v", l)
 				}
-				for _, secondary := range []copy.Key{copy.ReadyMeta, copy.HeaderNoTimer, copy.UpdateHint} {
-					if strings.Contains(strings.Join(lines, "\n"), copy.T(secondary)) {
-						t.Fatalf("low layout should omit %q", copy.T(secondary))
-					}
-				}
-				bar := []rune(lines[l.barY])
-				left := (tc.width - want) / 2
-				if bar[left] != '░' || bar[left+want-1] != '░' ||
-					bar[left-1] == '░' || bar[left+want] == '░' {
-					t.Fatalf("progress bar does not match the centered clock: %q", lines[l.barY])
-				}
+			}
+			if l.barY >= 0 || strings.ContainsAny(strings.Join(lines, "\n"), "░┆") {
+				t.Fatal("idle preview should not have a progress bar")
 			}
 			if l.heroH != wantH {
 				t.Fatalf("clock uses %d rows, want %d", l.heroH, wantH)
@@ -1785,10 +1735,106 @@ func TestInvalidDurationShowsError(t *testing.T) {
 	if m.inputErr == "" {
 		t.Fatal("expected an inline error")
 	}
-	plain := assertFrame(t, m, 80, 24)
-	if !strings.Contains(plain, "Use 25") {
-		t.Fatalf("error not rendered: %q", plain)
+	lines := strings.Split(assertFrame(t, m, 80, 24), "\n")
+	l := m.layout(80, 24)
+	if !strings.Contains(lines[l.statusY], "Use 25") || !strings.Contains(lines[l.chipsY], "5 min") {
+		t.Fatal("the inline error should appear below the presets without hiding them")
 	}
+}
+
+func TestIdleStartKeyboardAndMouse(t *testing.T) {
+	pipe := testEndpoint(t)
+	backend := &quitBackend{cmds: make(chan protocol.ClientMessage, 1)}
+	server := ipc.NewServer(pipe, "test", backend)
+	if err := server.Start(); err != nil {
+		t.Fatalf("start server: %v", err)
+	}
+	defer server.Close()
+	client, _, err := ipc.Dial(pipe)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer client.Close()
+
+	for _, tc := range []struct {
+		name    string
+		input   string
+		click   hitAction
+		seconds int
+	}{
+		{"preset with Enter", "", hitNone, 600},
+		{"preset with start click", "", hitStartDuration, 600},
+		{"duration with Enter", "25m", hitNone, 1500},
+		{"duration with start click", "25m", hitStartDuration, 1500},
+		{"preset chip after invalid duration", "1:", hitChip, 600},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := testModel(48, 22)
+			m.client = client
+			press(m, tea.KeyRight, "")
+			for _, r := range tc.input {
+				press(m, r, string(r))
+			}
+			if tc.click == hitChip {
+				press(m, tea.KeyEnter, "")
+				if m.inputErr == "" {
+					t.Fatal("expected an error before selecting a preset chip")
+				}
+			}
+			frame := assertFrame(t, m, 48, 22)
+			if got := strings.Contains(frame, copy.T(copy.StartSelectedPreset)); got != (tc.input == "") {
+				t.Fatalf("wrong Enter action:\n%s", frame)
+			}
+			var cmd tea.Cmd
+			if tc.click == hitNone {
+				cmd = press(m, tea.KeyEnter, "")
+			} else {
+				cmd = clickMainAction(t, m, tc.click, m.selected)
+			}
+			if cmd == nil {
+				t.Fatal("no start command")
+			}
+			if sent, ok := cmd().(sentMsg); !ok || sent.err != nil {
+				t.Fatalf("failed start: %+v", sent)
+			}
+			if m.input != "" || m.inputErr != "" {
+				t.Fatalf("starting should clear the draft and its error: %q, %q", m.input, m.inputErr)
+			}
+			select {
+			case got := <-backend.cmds:
+				if got.Type != protocol.TypeStart || got.Seconds != tc.seconds {
+					t.Fatalf("start sent %+v, want %d seconds", got, tc.seconds)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("did not receive the start command")
+			}
+		})
+	}
+}
+
+func TestIdleStartWithoutPresets(t *testing.T) {
+	m, _ := testModel(48, 22)
+	m.cfg.Presets = nil
+	assertFrame(t, m, 48, 22)
+	if cmd := clickMainAction(t, m, hitStartDuration, 0); cmd != nil || m.inputErr != copy.T(copy.ErrorNoPreset) {
+		t.Fatalf("click with neither duration nor preset should show a prompt, got %q", m.inputErr)
+	}
+	m.applyConfig(protocol.ConfigMessage{ConfigPayload: protocol.NewConfigPayload(config.Default())})
+	if m.inputErr != "" {
+		t.Fatalf("restoring presets should clear the prompt, got %q", m.inputErr)
+	}
+}
+
+func clickMainAction(t *testing.T, m *Model, action hitAction, preset int) tea.Cmd {
+	t.Helper()
+	for _, hit := range m.hits {
+		if hit.action == action && (action != hitChip || hit.index == preset) {
+			_, cmd := m.Update(tea.MouseClickMsg{X: hit.x, Y: hit.y, Button: tea.MouseLeft})
+			return cmd
+		}
+	}
+	t.Fatalf("no hitbox for action %v", action)
+	return nil
 }
 
 func TestModalsOpenAndClose(t *testing.T) {
@@ -2012,7 +2058,7 @@ func TestRunningKeys(t *testing.T) {
 
 func TestFinishedKeys(t *testing.T) {
 	// The finished buttons are pressable targets, not direct key hints:
-	// the keys are announced by the finished meta line instead.
+	// the keys are announced by the shortcuts below the buttons instead.
 	for _, key := range []copy.Key{copy.RepeatHint, copy.CloseHint} {
 		label := strings.ToLower(copy.T(key))
 		if strings.Contains(label, "enter") || strings.HasPrefix(label, "r ") {
@@ -2580,20 +2626,11 @@ func TestLightStageFrame(t *testing.T) {
 	if got := theme.Contrast(c.At(l.x+2, l.headerY).FG, white); got < stageTextContrast {
 		t.Errorf("brand contrast = %.2f, want at least %.1f", got, stageTextContrast)
 	}
-	if low := rowMinContrast(t, c, l.labelY, white); low < stageMutedContrast {
-		t.Errorf("label contrast = %.2f, want at least %.1f", low, stageMutedContrast)
-	}
 	if low := rowMinContrast(t, c, l.inputY, white); low < stageMutedContrast {
 		t.Errorf("input contrast = %.2f, want at least %.1f", low, stageMutedContrast)
 	}
-	if low := rowMinContrast(t, c, l.metaY, white); low < stageMutedContrast {
-		t.Errorf("meta contrast = %.2f, want at least %.1f", low, stageMutedContrast)
-	}
 	if low := rowMinContrast(t, c, l.hintY, white); low < stageDimContrast {
 		t.Errorf("hint contrast = %.2f, want at least %.1f", low, stageDimContrast)
-	}
-	if low := rowMinContrast(t, c, l.subHintY, white); low < stageDimContrast {
-		t.Errorf("sub-hint contrast = %.2f, want at least %.1f", low, stageDimContrast)
 	}
 
 	// The countdown gradient is dark ink too, and its block shadow must stay
@@ -2782,8 +2819,8 @@ func TestHelpWideLayoutAlignsDescriptions(t *testing.T) {
 			return 0
 		}
 		left := []string{
-			"start the duration", "pause or resume", "cancel (asks first)",
-			"adjust one minute", "repeat when it finishes", "pick a preset",
+			"start the duration", "pause or resume", "stop (asks first)",
+			"adjust one minute", "restart when it finishes", "pick a preset",
 		}
 		wantLeft := columnX(left[0])
 		for _, desc := range left[1:] {
@@ -3061,7 +3098,7 @@ func TestManyPresetsKeepAddChip(t *testing.T) {
 	for _, selected := range []int{0, 7, 18} {
 		m.selected = selected
 		plain := assertFrame(t, m, 80, 24)
-		if !strings.Contains(plain, "[ + ]") {
+		if !strings.Contains(plain, copy.T(copy.AddPresetChip)) {
 			t.Fatalf("add chip missing with selected=%d", selected)
 		}
 	}

@@ -38,11 +38,7 @@ const (
 	roomyRows = 27
 )
 
-// viewLayout is the open-stage composition: a centred measure, a two-line
-// masthead and the key hints tucked just under the presets/controls row. The
-// whole block is centred, so the spare air falls below the hints instead of
-// splitting the content. The timer block grows airier with the height of the
-// terminal.
+// viewLayout keeps the clock, controls and shortcuts together as one block.
 type viewLayout struct {
 	x, w      int
 	low       bool
@@ -51,15 +47,11 @@ type viewLayout struct {
 	heroH     int
 	labelY    int
 	barY      int
-	metaY     int // -1 when the meta line is dropped: tight layout, running, paused
 	controlsY int
 	inputY    int
 	chipsY    int
 	hintY     int
-	subHintY  int
 	statusY   int
-	barX      int
-	barW      int
 }
 
 // View renders the whole TUI through the canvas package.
@@ -79,7 +71,12 @@ func (m *Model) View() tea.View {
 	} else {
 		m.drawBackdrop(c, w, h)
 		if !m.cfg.ReduceMotion && m.showDust() {
-			m.dust.Draw(c, theme.Lerp(m.pal.BG, m.pal.Muted, 0.55))
+			// Keep the quiet backdrop visible at the edges without motes
+			// competing with the clock or the controls in the centre.
+			margin := max(0, (w-min(w-8, 68))/2)
+			ink := theme.Lerp(m.pal.BG, m.pal.Muted, 0.38)
+			m.dust.DrawWithin(c, ink, 0, 0, margin, h)
+			m.dust.DrawWithin(c, ink, w-margin, 0, margin, h)
 		}
 		if m.celebrating && m.confetti != nil {
 			m.confetti.Draw(c)
@@ -117,72 +114,36 @@ func (m *Model) layout(w, h int) viewLayout {
 	}
 	sx := (w - sw) / 2
 
-	headerY := 2
 	gap := 1
-	// The update hint and its blank row need a little more height before the
-	// roomier spacing fits.
 	if h >= 32 {
 		gap = 2
 	}
-	// The block now ends with the key hints, one or two rows below the
-	// presets/controls, so it is centred as a whole and the spare rows stay
-	// under the hints rather than between the presets and the bottom edge.
-	// Running and paused don't need the meta line: the hero
-	// already shows the remaining time, so reserving the row would leave a
-	// phantom gap under the progress bar and centre the block on a height
-	// it does not really have. Idle and finished keep their meta text.
-	dropMeta := m.status() == engine.Running || m.status() == engine.Paused
-	heroH := bigfont.GlyphH
-	blockH := heroH + 3*gap + 3
-	groupH := blockH + 3*gap + 3
-	if dropMeta {
-		groupH -= gap + 1
+	const headerY = 2
+	const bodyTop = headerY + 3
+	const bottomMargin = 2
+	l := viewLayout{
+		x: sx, w: sw, headerY: headerY, heroH: bigfont.GlyphH,
+		barY: -1, labelY: -1,
 	}
-	// The update hint has a blank row above it.
-	groupH += 2
-	top := headerY + 3
-	heroY := top
-	if avail := h - top; avail > groupH {
-		heroY += (avail - groupH) / 2
+	// Include the clock's shadow before the first row of content.
+	firstRow := l.heroH + 1 + gap
+	lastControl := firstRow + 1
+	if m.status() != engine.Idle {
+		lastControl = firstRow + 2 + gap
 	}
-	if heroY < top {
-		heroY = top
-	}
-	labelY := heroY + heroH + gap
-	barY := labelY + 1 + gap
-	metaY := -1
-	controlsY := 0
-	if dropMeta {
-		controlsY = barY + 2*gap + 1
+	bodyH := lastControl + gap + 2 // status/spacing, then shortcuts
+	l.heroY = bodyTop + max(0, (h-bodyTop-bottomMargin-bodyH)/2)
+	l.hintY = l.heroY + bodyH - 1
+	l.statusY = l.hintY - 1
+	if m.status() == engine.Idle {
+		l.inputY = l.heroY + firstRow
+		l.chipsY = l.heroY + lastControl
 	} else {
-		metaY = barY + 1 + gap
-		controlsY = metaY + 2*gap + 1
+		l.barY = l.heroY + firstRow
+		l.labelY = l.barY + 1
+		l.controlsY = l.heroY + lastControl
 	}
-	chipsY := controlsY + 1
-	hintY := min(chipsY+1+gap, h-3)
-
-	barW := sw - 8
-	if barW < 10 {
-		barW = sw
-	}
-	return viewLayout{
-		x:         sx,
-		w:         sw,
-		headerY:   headerY,
-		heroY:     heroY,
-		heroH:     heroH,
-		labelY:    labelY,
-		barY:      barY,
-		metaY:     metaY,
-		controlsY: controlsY,
-		inputY:    controlsY - 1,
-		chipsY:    chipsY,
-		hintY:     hintY,
-		subHintY:  hintY + 2,
-		statusY:   hintY - 1,
-		barX:      sx + (sw-barW)/2,
-		barW:      barW,
-	}
+	return l
 }
 
 func (m *Model) lowLayout(w, h, stageW int) viewLayout {
@@ -204,12 +165,13 @@ func (m *Model) lowLayout(w, h, stageW int) viewLayout {
 	controlsY := barY + 3
 	l := viewLayout{
 		x: (w - stageW) / 2, w: stageW, low: true, headerY: 1,
-		heroY: heroY, heroH: heroH, barY: barY, labelY: -1, metaY: -1,
-		controlsY: controlsY, hintY: controlsY + 2, statusY: controlsY + 1, subHintY: -1,
+		heroY: heroY, heroH: heroH, barY: barY, labelY: -1,
+		controlsY: controlsY, hintY: controlsY + 2, statusY: controlsY + 1,
 	}
 	if idle {
 		l.inputY = barY + 2
 		l.chipsY = controlsY
+		l.barY = -1
 	} else {
 		l.labelY = barY + 1
 	}
@@ -295,22 +257,15 @@ func (m *Model) drawContent(c *canvas.Canvas, l viewLayout) {
 	if l.labelY >= 0 {
 		m.drawLabel(c, l.labelY, l.x, l.w, l.low)
 	}
-	if l.low {
+	if l.barY >= 0 {
 		m.drawProgress(c, l.barY, (c.W-heroW)/2, heroW)
-	} else {
-		m.drawProgress(c, l.barY, l.barX, l.barW)
-	}
-	if l.metaY >= 0 {
-		m.drawMeta(c, l.metaY, l.x, l.w)
 	}
 
 	hintColor := m.stageColor(theme.Lerp(m.pal.BG, m.pal.Muted, 0.8), m.pal.Text, stageDimContrast)
 	hintStyle := canvas.Fg(hintColor)
 	switch m.status() {
 	case engine.Running, engine.Paused:
-		if l.controlsY > l.metaY {
-			m.drawTimerControls(c, l.controlsY, l.x, l.w)
-		}
+		m.drawTimerControls(c, l.controlsY, l.x, l.w)
 		hint := copy.T(copy.ControlsRunning)
 		short := copy.T(copy.ControlsRunningShort)
 		if m.status() == engine.Paused {
@@ -319,41 +274,19 @@ func (m *Model) drawContent(c *canvas.Canvas, l viewLayout) {
 		}
 		m.drawMainHints(c, l, hintStyle, hint, short)
 	case engine.Finished:
-		if l.controlsY > l.metaY {
-			m.drawFinishedControls(c, l.controlsY, l.x, l.w)
-		}
-		hint := copy.T(copy.ControlsFinished)
-		if l.low {
-			full := copy.T(copy.FinishedMeta) + " · " + hint
-			if canvas.Width(full+" · "+copy.T(copy.HelpSettings)) <= l.w {
-				hint = full
-			}
-		}
+		m.drawFinishedControls(c, l.controlsY, l.x, l.w)
+		hint := copy.T(copy.FinishedMeta) + " · " + copy.T(copy.ControlsFinished)
 		m.drawMainHints(c, l, hintStyle, hint, copy.T(copy.ControlsFinishedShort))
 	default:
-		if l.inputY > l.metaY {
-			m.drawInput(c, l.inputY, l.x, l.w, l.low)
-		}
-		if m.inputErr != "" {
-			col := m.stageColor(m.pal.Danger, m.pal.Danger, stageAccentContrast)
-			m.drawCenteredBand(c, l.chipsY, m.inputErr, canvas.Fg(col), l.x, l.w)
-		} else if l.chipsY > l.labelY {
-			m.drawChips(c, l.chipsY, l.x, l.w, l.low)
-		}
+		m.drawInput(c, l.inputY, l.x, l.w)
+		m.drawChips(c, l.chipsY, l.x, l.w)
 		m.drawMainHints(c, l, hintStyle, copy.T(copy.ControlsIdle), copy.T(copy.ControlsIdleShort))
 	}
 
-	// Secondary hint, quieter than the key line above it and below it on screen.
-	if l.subHintY >= 0 {
-		dim := m.stageColor(theme.Lerp(m.pal.BG, m.pal.Muted, 0.5), m.pal.Muted, stageDimContrast)
-		hint := copy.T(copy.UpdateHint)
-		if m.update != nil {
-			hint = copy.T(copy.UpdateHintNew, m.update.Latest)
-		}
-		m.drawCenteredBand(c, l.subHintY, hint, canvas.Fg(dim), l.x, l.w)
-	}
-
-	if !m.connected {
+	if m.status() == engine.Idle && m.inputErr != "" {
+		col := m.stageColor(m.pal.Danger, m.pal.Danger, stageAccentContrast)
+		m.drawCenteredBand(c, l.statusY, m.inputErr, canvas.Fg(col), l.x, l.w)
+	} else if !m.connected {
 		msg := copy.T(copy.Connecting)
 		col := m.stageColor(m.pal.Muted, m.pal.Muted, stageMutedContrast)
 		if !m.connecting {
@@ -692,7 +625,7 @@ func (m *Model) headerSubline() string {
 		}
 		return copy.T(copy.TimeAt, at.Format("15:04"))
 	default:
-		return copy.T(copy.HeaderNoTimer)
+		return ""
 	}
 }
 
@@ -768,10 +701,10 @@ func (m *Model) drawHero(c *canvas.Canvas, l viewLayout) int {
 		HideColon: !m.cfg.ReduceMotion && m.status() != engine.Paused &&
 			m.status() != engine.Finished && (m.now().UnixMilli()/500)%2 == 1,
 	}
-	x, y, w := l.x, l.heroY, l.w
+	y, w := l.heroY, l.w
 	if l.heroH == bigfont.ShortH {
 		bw := bigfont.WidthShort(text, false)
-		bigfont.DrawShort(c, x+(w-bw)/2, y, text, opt)
+		bigfont.DrawShort(c, (c.W-bw)/2, y, text, opt)
 		return bw
 	}
 
@@ -813,15 +746,10 @@ func (m *Model) drawHero(c *canvas.Canvas, l viewLayout) int {
 				text = "0:00"
 				bw = bigfont.Width(text, 1)
 			}
-		} else {
-			// A two-digit hour value can use the side margins on narrow panes.
-			x, w = 0, c.W
 		}
 	}
-	bx := x + (w-bw)/2
-	if bx < x {
-		bx = x
-	}
+	// A two-digit hour value can use the side margins on narrow panes.
+	bx := max(0, (c.W-bw)/2)
 	opt.Scale = scale
 	opt.Shadow = shadow
 	opt.HasShadow = true
@@ -857,16 +785,18 @@ func (m *Model) heroColors(ghost bool) (canvasColor, canvasColor) {
 }
 
 func (m *Model) drawLabel(c *canvas.Canvas, y, x, w int, short bool) {
-	text := copy.T(copy.ReadyTitle)
-	col := m.stageColor(m.pal.Muted, m.pal.Muted, stageMutedContrast)
-	switch m.status() {
-	case engine.Running, engine.Paused:
-		text = m.currentLabel()
-		col = m.stageColor(m.pal.Text, m.pal.Text, stageTextContrast)
-	case engine.Finished:
-		text = copy.T(copy.FinishedTitle, m.finishLabel())
-		col = m.stageColor(m.pal.Text, m.pal.Text, stageTextContrast)
+	text := m.currentLabel()
+	if m.status() == engine.Finished {
+		label := m.finishLabel()
+		length := duration.Short(m.total())
+		if length == label || m.total() <= 0 {
+			text = copy.T(copy.FinishedTitle, label)
+		} else {
+			suffixWidth := canvas.Width(copy.T(copy.FinishedSummary, "", length))
+			text = copy.T(copy.FinishedSummary, fitText(label, w-suffixWidth), length)
+		}
 	}
+	col := m.stageColor(m.pal.Text, m.pal.Text, stageTextContrast)
 	m.drawCenteredBand(c, y, text, canvas.Style{FG: col, HasFG: true, Bold: !short}, x, w)
 }
 
@@ -884,9 +814,6 @@ func (m *Model) drawProgress(c *canvas.Canvas, y, x, w int) {
 		return
 	}
 	frac := m.progress()
-	if m.status() == engine.Idle {
-		frac = 0
-	}
 	if m.status() == engine.Finished {
 		frac = 1
 	}
@@ -925,8 +852,10 @@ func (m *Model) drawProgress(c *canvas.Canvas, y, x, w int) {
 		c.Set(x+i, y, '█', canvas.Fg(col))
 	}
 	for _, mark := range []float64{0.25, 0.5, 0.75} {
-		mx := x + int(mark*float64(w-1))
-		c.Set(mx, y, '┆', canvas.Fg(theme.Lerp(trackFG, m.pal.Text, 0.55)))
+		offset := int(mark * float64(w-1))
+		if offset >= filled {
+			c.Set(x+offset, y, '┆', canvas.Fg(theme.Lerp(trackFG, m.pal.Text, 0.55)))
+		}
 	}
 	if filled > 0 {
 		head := m.pal.Text
@@ -937,18 +866,6 @@ func (m *Model) drawProgress(c *canvas.Canvas, y, x, w int) {
 	}
 }
 
-func (m *Model) drawMeta(c *canvas.Canvas, y, x, w int) {
-	// Only called for idle and finished: the layout drops the meta row
-	// while running or paused (metaY = -1), where the hero already shows
-	// the remaining time in bigfont.
-	text := copy.T(copy.ReadyMeta)
-	col := m.stageColor(m.pal.Muted, m.pal.Muted, stageMutedContrast)
-	if m.status() == engine.Finished {
-		text = copy.T(copy.FinishedMeta)
-	}
-	m.drawCenteredBand(c, y, text, canvas.Fg(col), x, w)
-}
-
 func (m *Model) endClock() string {
 	if m.state.EndAtUnixMS > 0 {
 		return time.UnixMilli(m.state.EndAtUnixMS).Format("15:04")
@@ -956,36 +873,38 @@ func (m *Model) endClock() string {
 	return m.now().Add(m.remaining()).Format("15:04")
 }
 
-func (m *Model) drawInput(c *canvas.Canvas, y, x, w int, short bool) {
-	text := m.input
-	prompt := "› "
-	col := m.stageColor(m.pal.Text, m.pal.Text, stageTextContrast)
-	if text == "" {
-		text = copy.T(copy.InputPlaceholder)
-		col = m.stageColor(m.pal.Muted, m.pal.Muted, stageMutedContrast)
+func (m *Model) drawInput(c *canvas.Canvas, y, x, w int) {
+	muted := m.stageColor(m.pal.Muted, m.pal.Muted, stageMutedContrast)
+	accent := m.stageColor(m.pal.Accent, m.pal.Accent, stageAccentContrast)
+	value := m.input + "_"
+	valueColor := m.stageColor(m.pal.Text, m.pal.Text, stageTextContrast)
+	action := copy.T(copy.StartDuration)
+	presetAction := copy.T(copy.StartSelectedPreset)
+	actionColor := accent
+	hasPreset := false
+	if m.input == "" {
+		value = copy.T(copy.DurationField)
+		valueColor = muted
+		if _, hasPreset = m.selectedPreset(); hasPreset {
+			action = presetAction
+			actionColor = muted
+		}
 	}
-	promptCol := m.stageColor(m.pal.Accent, m.pal.Accent, stageAccentContrast)
-	line := prompt + text
-	lineW := canvas.Width(line)
-	if text == m.input {
-		line += "_"
-		lineW++
-	} else {
-		line += " _"
-		lineW += 2
-	}
+	const prompt = "› "
+	promptW := canvas.Width(prompt)
+	fieldW := promptW + maxDurationInput + 1
+	actionOffset := fieldW + 1
+	actionW := canvas.Width(action)
+	lineW := actionOffset + canvas.Width(presetAction)
 	sx := x + (w-lineW)/2
-	if sx < x {
-		sx = x
+	m.band(c, sx, y, actionOffset+actionW)
+	if !m.noneBackground() {
+		c.Fill(sx, y, fieldW, 1, canvas.Bg(m.pal.Panel))
 	}
-	m.band(c, sx, y, lineW)
-	c.Text(sx, y, prompt, canvas.Style{FG: promptCol, HasFG: true, Bold: !short || m.input != ""})
-	c.Text(sx+canvas.Width(prompt), y, text, canvas.Fg(col))
-	if text == m.input {
-		c.Set(sx+canvas.Width(prompt)+canvas.Width(text), y, '_', canvas.Style{FG: promptCol, HasFG: true, Bold: true})
-	} else {
-		c.Set(sx+canvas.Width(prompt)+canvas.Width(text)+1, y, '_', canvas.Style{FG: promptCol, HasFG: true, Bold: true})
-	}
+	c.Text(sx, y, prompt, canvas.Style{FG: accent, HasFG: true, Bold: true})
+	c.Text(sx+promptW, y, value, canvas.Fg(valueColor))
+	c.Text(sx+actionOffset, y, action, canvas.Style{FG: actionColor, HasFG: true, Bold: !hasPreset})
+	m.addHit(sx+actionOffset, y, actionW, 1, hitStartDuration, 0)
 }
 
 type chip struct {
@@ -1007,49 +926,38 @@ func (m *Model) chips() []chip {
 	return out
 }
 
-func (m *Model) drawChips(c *canvas.Canvas, y, x, w int, short bool) {
+func (m *Model) drawChips(c *canvas.Canvas, y, x, w int) {
 	items := m.chips()
-	plusW := 5
-	budget := w
-	if len(items) > 0 {
-		budget -= plusW + 2
-	}
-	if budget < 0 {
-		budget = 0
-	}
-	start, end := windowFor(items, m.selected, budget, 2)
-	total := 0
+	addLabel := copy.T(copy.AddPresetChip)
+	plusW := canvas.Width(addLabel) + 4
+	const gap = 1
+	start, end := windowFor(items, m.selected, w-plusW-gap, gap)
+	total := plusW
 	for i := start; i < end; i++ {
-		total += items[i].width
+		total += items[i].width + gap
 	}
-	visible := end - start
-	if visible > 0 {
-		total += (visible - 1) * 2
-	}
-	if len(items) > 0 {
-		total += 2
-	}
-	total += plusW
 	sx := x + (w-total)/2
 	if sx < x {
 		sx = x
 	}
 	for i := start; i < end; i++ {
 		it := items[i]
-		selected := it.index == m.selected
+		selected := it.index == m.selected && m.input == ""
 		bg := theme.Lerp(m.pal.Panel, m.pal.Text, 0.06)
 		fg := m.pal.Text
+		bracket := m.pal.Muted
 		if selected {
 			bg = m.pal.Accent
 			fg = m.pal.BG
+			bracket = fg
 		}
 		c.Fill(sx, y, it.width, 1, canvas.Full(fg, bg))
-		c.Set(sx, y, '[', canvas.Fg(m.pal.Muted))
-		c.Set(sx+it.width-1, y, ']', canvas.Fg(m.pal.Muted))
+		c.Set(sx, y, '[', canvas.Fg(bracket))
+		c.Set(sx+it.width-1, y, ']', canvas.Fg(bracket))
 		body := " " + it.label + " "
 		c.Text(sx+1, y, body, canvas.Style{FG: fg, HasFG: true, Bold: selected})
 		m.addHit(sx, y, it.width, 1, hitChip, it.index)
-		sx += it.width + 2
+		sx += it.width + gap
 	}
 	// The add chip is always reachable, even with 16 presets on an 80-col
 	// terminal.
@@ -1057,7 +965,7 @@ func (m *Model) drawChips(c *canvas.Canvas, y, x, w int, short bool) {
 	c.Fill(sx, y, plusW, 1, canvas.Full(m.pal.Accent, bg))
 	c.Set(sx, y, '[', canvas.Fg(m.pal.Muted))
 	c.Set(sx+plusW-1, y, ']', canvas.Fg(m.pal.Muted))
-	c.Text(sx+1, y, " + ", canvas.Style{FG: m.pal.Accent, HasFG: true, Bold: !short})
+	c.Text(sx+2, y, addLabel, canvas.Style{FG: m.pal.Accent, HasFG: true, Bold: true})
 	m.addHit(sx, y, plusW, 1, hitPlus, -1)
 }
 
@@ -1108,12 +1016,14 @@ func (m *Model) drawTimerControls(c *canvas.Canvas, y, x, w int) {
 	pauseLabel := copy.T(copy.Pause)
 	if m.status() == engine.Paused {
 		pauseLabel = copy.T(copy.Resume)
+	} else {
+		pauseLabel += " " // Match Resume so the buttons keep their positions.
 	}
 	items := []button{
 		{pauseLabel, hitPause, false},
 		{copy.T(copy.PlusMin), hitAdjustPlus, false},
 		{copy.T(copy.MinusMin), hitAdjustMinus, false},
-		{copy.T(copy.Cancel), hitCancel, false},
+		{copy.T(copy.Stop), hitCancel, false},
 	}
 	m.drawButtons(c, y, x, w, items, m.clampedControlsFocus())
 }
@@ -1152,10 +1062,7 @@ func (m *Model) drawButtons(c *canvas.Canvas, y, x, w int, items []button, focus
 			bg = m.pal.Accent
 			fg = m.pal.BG
 			bracket = m.pal.BG
-		case it.action == hitCancel:
-			bg = theme.Lerp(m.pal.Panel, m.pal.Danger, 0.16)
-			fg = m.pal.Danger
-		case it.action == hitPause:
+		case it.action == hitPause || it.action == hitRepeat:
 			bg = theme.Lerp(m.pal.Panel, m.pal.Accent, 0.18)
 			fg = m.pal.Accent
 		}

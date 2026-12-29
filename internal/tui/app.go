@@ -76,6 +76,7 @@ type hitAction int
 
 const (
 	hitNone hitAction = iota
+	hitStartDuration
 	hitChip
 	hitPresetRow
 	hitPlus
@@ -718,6 +719,9 @@ func (m *Model) applyConfig(cfg protocol.ConfigMessage) {
 	}
 	if m.selected >= len(c.Presets) {
 		m.selected = maxInt(0, len(c.Presets)-1)
+	}
+	if m.input == "" && len(c.Presets) > 0 {
+		m.inputErr = ""
 	}
 	if m.presetCursor >= len(c.Presets) {
 		m.presetCursor = maxInt(0, len(c.Presets)-1)
@@ -1956,6 +1960,10 @@ func (m *Model) handleMouseWheel(msg tea.MouseWheelMsg) {
 
 func (m *Model) performHit(hit hitbox) tea.Cmd {
 	switch hit.action {
+	case hitStartDuration:
+		if m.status() == engine.Idle {
+			return m.startTypedOrSelected()
+		}
 	case hitChip:
 		if hit.index >= 0 && hit.index < len(m.cfg.Presets) {
 			m.selected = hit.index
@@ -2131,12 +2139,17 @@ func (m *Model) startPreset(p config.Preset) tea.Cmd {
 		m.showToast(copy.T(copy.ErrorDuration))
 		return nil
 	}
-	return m.send(protocol.ClientMessage{
+	cmd := m.send(protocol.ClientMessage{
 		Type:     protocol.TypeStart,
 		Seconds:  p.Seconds,
 		Label:    p.Label,
 		PresetID: p.ID,
 	})
+	if cmd != nil {
+		m.input = ""
+		m.inputErr = ""
+	}
+	return cmd
 }
 
 func (m *Model) togglePause() tea.Cmd {
@@ -2391,8 +2404,10 @@ func (m *Model) closeModal() {
 	m.form.err = ""
 }
 
+const maxDurationInput = 16
+
 func (m *Model) appendInput(s string) {
-	if len(m.input)+len(s) > 16 {
+	if len(m.input)+len(s) > maxDurationInput {
 		return
 	}
 	m.input += s
