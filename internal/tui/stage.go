@@ -21,16 +21,16 @@ const (
 // deliberately pure black so the bands work on any terminal background.
 var readableBandBG = color.RGBA{A: 0xFF}
 
-// lightStage reports whether the transparent "none" background sits on a
+// lightStage reports whether the transparent acrylic stage sits on a
 // light terminal, so the content painted directly on it must use dark ink.
 func (m *Model) lightStage() bool {
-	return m.noneBackground() && m.termBGKnown && m.termLight
+	return m.transparentStage() && m.termBGKnown && m.termLight
 }
 
 // readableBands reports whether stage text should sit on a black backing.
-// Bands only exist with "none"; the user can turn them off in the TUI.
+// Bands are an opt-in setting for Acrylic.
 func (m *Model) readableBands() bool {
-	return m.noneBackground() && m.cfg.ReadableText
+	return m.acrylicBackground() && m.cfg.ReadableText
 }
 
 // stageColor picks the color for text painted directly on the stage. With
@@ -87,7 +87,7 @@ func lightBackground(bg color.RGBA) bool {
 }
 
 // stageInk adapts a color that is painted directly on the terminal background.
-// It is a no-op except with "none" over a light terminal, where the color is
+// It is a no-op except with acrylic over a light terminal, where the color is
 // darkened just enough to reach minContrast against the real background.
 func (m *Model) stageInk(c color.RGBA, minContrast float64) color.RGBA {
 	if !m.lightStage() {

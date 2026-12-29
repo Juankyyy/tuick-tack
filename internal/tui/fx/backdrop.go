@@ -19,8 +19,8 @@ type State struct {
 }
 
 // Backdrop paints the ambient layer behind the stage. Most implementations
-// cover every cell with a base gradient, but the "none" background deliberately
-// leaves the canvas untouched so the terminal's own background shows through.
+// cover every cell with a base gradient. Acrylic leaves the canvas untouched
+// so the terminal can show its own acrylic layer.
 // Implementations must never emit a double-width rune and must be safe to call
 // with an empty canvas.
 type Backdrop interface {
@@ -50,15 +50,15 @@ func NewBackdrop(name string, seed int64, w, h int) Backdrop {
 		return newWaves(w, h)
 	case config.BackgroundGrid:
 		return newSunset(w, h)
-	case config.BackgroundNone:
-		return &flat{w: w, h: h}
+	case config.BackgroundAcrylic:
+		return acrylic{}
 	default:
 		return newAurora(w, h)
 	}
 }
 
 // fillBase paints the vertical background gradient shared by the opaque
-// effects. The "none" background does not call it.
+// effects.
 func fillBase(c *canvas.Canvas, pal theme.Theme) {
 	if c == nil || c.W <= 0 || c.H <= 0 {
 		return

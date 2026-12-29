@@ -182,6 +182,10 @@ func (m *Model) drawBackdrop(c *canvas.Canvas, w, h int) {
 	if m.backdrop == nil {
 		m.backdrop = fx.NewBackdrop(config.DefaultBackground, m.seed, w, h)
 	}
+	if m.acrylicBackground() && !m.transparentStage() {
+		c.Fill(0, 0, w, h, canvas.Bg(m.pal.BG))
+		return
+	}
 	m.backdrop.Resize(w, h)
 	if m.cfg.ReduceMotion {
 		m.backdrop.Draw(c, m.pal, 0, fx.State{})
@@ -196,21 +200,22 @@ func (m *Model) drawBackdrop(c *canvas.Canvas, w, h int) {
 	m.drawFlash(c)
 }
 
-// noneBackground reports whether the selected backdrop is the transparent
-// "none" option. It is the single place that decides whether the TUI is allowed
-// to paint or set a background.
-func (m *Model) noneBackground() bool {
-	return m.backdrop != nil && m.backdrop.Name() == config.BackgroundNone
+func (m *Model) acrylicBackground() bool {
+	return m.backdrop != nil && m.backdrop.Name() == config.BackgroundAcrylic
+}
+
+func (m *Model) transparentStage() bool {
+	return m.acrylicBackground() && m.terminalAcrylic
 }
 
 // showDust keeps the original 30-mote field around the quiet, particle-free
-// backgrounds. Stars, fireflies, rain, sunset and none are cleaner without it.
+// backgrounds. Stars, fireflies, rain, sunset and acrylic are cleaner without it.
 func (m *Model) showDust() bool {
 	if m.dust == nil || m.backdrop == nil {
 		return m.dust != nil
 	}
 	switch m.backdrop.Name() {
-	case config.BackgroundNone, config.BackgroundStars, config.BackgroundFireflies,
+	case config.BackgroundAcrylic, config.BackgroundStars, config.BackgroundFireflies,
 		config.BackgroundRain, config.BackgroundGrid:
 		return false
 	default:
@@ -225,9 +230,8 @@ func (m *Model) drawFlash(c *canvas.Canvas) {
 	if !m.celebrating {
 		return
 	}
-	// "none" has no ambient background to tint: a full-screen flash would
-	// paint one and hide the terminal's own background.
-	if m.noneBackground() {
+	// Keep the acrylic stage quiet during celebrations.
+	if m.acrylicBackground() {
 		return
 	}
 	age := m.now().Sub(m.celebrationStart).Seconds()
@@ -300,6 +304,11 @@ func (m *Model) drawContent(c *canvas.Canvas, l viewLayout) {
 	} else if m.toastActive() {
 		col := m.stageColor(m.pal.Warn, m.pal.Warn, stageAccentContrast)
 		m.drawCenteredBand(c, l.statusY, m.toast, canvas.Fg(col), l.x, l.w)
+	} else if m.acrylicBackground() && !m.cfg.ReadableText && m.modal == modalNone {
+		hint := copy.T(copy.HintEnableReadable)
+		if canvas.Width(hint) <= l.w {
+			m.drawCenteredBand(c, l.statusY, hint, hintStyle, l.x, l.w)
+		}
 	}
 }
 
@@ -321,11 +330,11 @@ func (m *Model) drawMainHints(c *canvas.Canvas, l viewLayout, style canvas.Style
 }
 
 // drawCompact is the plain-text fallback used below the supported minimum: a
-// flat theme background (or a transparent one for "none") and a few lines,
+// flat theme background (or a transparent stage for acrylic) and a few lines,
 // most useful first, so the clock and the goal stay visible even in a tiny
 // pane. It never draws hits or modals.
 func (m *Model) drawCompact(c *canvas.Canvas, w, h int) {
-	if !m.noneBackground() {
+	if !m.transparentStage() {
 		c.Fill(0, 0, w, h, canvas.Bg(m.pal.BG))
 	}
 	lines := m.compactLines(w)
@@ -898,7 +907,7 @@ func (m *Model) drawInput(c *canvas.Canvas, y, x, w int) {
 	lineW := actionOffset + canvas.Width(presetAction)
 	sx := x + (w-lineW)/2
 	m.band(c, sx, y, actionOffset+actionW)
-	if !m.noneBackground() {
+	if !m.acrylicBackground() {
 		c.Fill(sx, y, fieldW, 1, canvas.Bg(m.pal.Panel))
 	}
 	c.Text(sx, y, prompt, canvas.Style{FG: accent, HasFG: true, Bold: true})
@@ -1289,7 +1298,11 @@ func (m *Model) drawHelpLine(c *canvas.Canvas, line helpLine, x, descX, y, limit
 	case helpLineNote:
 		c.Text(x, y, fitText(copy.T(line.text), descX+limit-x), canvas.Fg(m.pal.Muted))
 	case helpLineSubNote:
-		c.Text(descX, y, fitText(copy.T(line.text), limit), canvas.Fg(m.pal.Muted))
+		text := copy.T(line.text)
+		if line.text == copy.HelpReadableNote {
+			text = copy.T(line.text, m.backgroundLabel(config.BackgroundAcrylic))
+		}
+		c.Text(descX, y, fitText(text, limit), canvas.Fg(m.pal.Muted))
 	}
 }
 

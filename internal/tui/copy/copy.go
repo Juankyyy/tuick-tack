@@ -306,6 +306,7 @@ const (
 	HelpBackground        = Key("help.background")
 	HelpReadable          = Key("help.readable")
 	HelpReadableNote      = Key("help.readable.note")
+	HintEnableReadable    = Key("hint.enable.readable")
 	HelpMiniTimer         = Key("help.minitimer")
 	HelpMiniTimerSettings = Key("help.minitimer.settings")
 	HelpQuit              = Key("help.quit")
@@ -373,7 +374,8 @@ const (
 	BackgroundRain      = Key("background.rain")
 	BackgroundWaves     = Key("background.waves")
 	BackgroundGrid      = Key("background.grid")
-	BackgroundNone      = Key("background.none")
+	BackgroundAcrylic   = Key("background.acrylic")
+	BackgroundSolid     = Key("background.solid")
 
 	Minutes = Key("unit.minutes")
 
@@ -800,7 +802,8 @@ var texts = map[Key]string{
 	HelpTheme:             "[t] themes (idle only)",
 	HelpBackground:        "[b] background",
 	HelpReadable:          "[n] readable bands",
-	HelpReadableNote:      "takes effect with None background",
+	HelpReadableNote:      "only with %s",
+	HintEnableReadable:    "[n] Enable readable bands",
 	HelpMiniTimer:         "[M] mini timer",
 	HelpMiniTimerSettings: "[w] mini timer settings",
 	HelpSettings:          "[c] Settings",
@@ -868,7 +871,8 @@ var texts = map[Key]string{
 	BackgroundRain:      "Rain",
 	BackgroundWaves:     "Tide",
 	BackgroundGrid:      "Sunset",
-	BackgroundNone:      "None",
+	BackgroundAcrylic:   "Acrylic",
+	BackgroundSolid:     "Solid",
 
 	Minutes: "min",
 
@@ -1168,8 +1172,8 @@ func BackgroundName(name string) string {
 		return T(BackgroundWaves)
 	case config.BackgroundGrid:
 		return T(BackgroundGrid)
-	case config.BackgroundNone:
-		return T(BackgroundNone)
+	case config.BackgroundAcrylic:
+		return T(BackgroundAcrylic)
 	default:
 		return T(BackgroundAurora)
 	}

@@ -76,7 +76,7 @@ func TestBackdropCatalog(t *testing.T) {
 								t.Fatalf("%dx%d state %+v: cell %d,%d has rune %q",
 									size[0], size[1], st, x, y, cell.Ch)
 							}
-							if name == config.BackgroundNone {
+							if name == config.BackgroundAcrylic {
 								if cell.HasFG || cell.HasBG {
 									t.Fatalf("%dx%d state %+v: none painted cell %d,%d: %+v",
 										size[0], size[1], st, x, y, cell)
@@ -137,11 +137,11 @@ func TestBackdropUnknownFallsBackToAurora(t *testing.T) {
 	}
 }
 
-func TestNoneIsTransparent(t *testing.T) {
+func TestAcrylicIsTransparent(t *testing.T) {
 	for _, name := range config.Themes {
 		pal := theme.Get(name)
 		c := canvas.New(80, 24)
-		NewBackdrop(config.BackgroundNone, 1, 80, 24).Draw(c, pal, 9, State{})
+		NewBackdrop(config.BackgroundAcrylic, 1, 80, 24).Draw(c, pal, 9, State{})
 		for y := 0; y < c.H; y++ {
 			for x := 0; x < c.W; x++ {
 				cell := c.At(x, y)

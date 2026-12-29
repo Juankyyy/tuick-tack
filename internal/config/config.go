@@ -18,7 +18,7 @@ import (
 
 const (
 	// Version is the schema version understood by this build.
-	Version = 15
+	Version = 16
 	// MaxPresets is the maximum number of stored presets.
 	MaxPresets = 16
 	// MinSeconds and MaxSeconds bound a preset or countdown.
@@ -127,7 +127,7 @@ const (
 	BackgroundRain      = "rain"
 	BackgroundWaves     = "waves"
 	BackgroundGrid      = "grid"
-	BackgroundNone      = "none"
+	BackgroundAcrylic   = "acrylic"
 
 	DefaultBackground = BackgroundAurora
 )
@@ -142,7 +142,7 @@ var Backgrounds = []string{
 	BackgroundRain,
 	BackgroundWaves,
 	BackgroundGrid,
-	BackgroundNone,
+	BackgroundAcrylic,
 }
 
 // Preset is a named duration. IDs are stable across restarts.
@@ -230,7 +230,6 @@ func Default() Config {
 		Version:             Version,
 		Theme:               DefaultTheme,
 		Background:          DefaultBackground,
-		ReadableText:        true,
 		QuickCountdown:      DefaultQuickCountdown,
 		TrayTooltip:         TrayTooltipNone,
 		MiniTimer:           true,
@@ -357,6 +356,8 @@ func ValidPresetID(id string) bool {
 // ignores them and the next save drops them. Version 13 adds the mini timer
 // background, which defaults to the original solid panel. Version 14 maps
 // the retired tinted acrylic background to neutral acrylic.
+// Version 16 replaces the transparent "none" mode with acrylic and makes
+// readable bands opt-in.
 func Migrate(c Config) (Config, bool) {
 	if c.Version >= Version {
 		return c, false
@@ -367,9 +368,6 @@ func Migrate(c Config) (Config, bool) {
 	}
 	if c.Version < 5 {
 		c.Background = DefaultBackground
-	}
-	if c.Version < 6 {
-		c.ReadableText = true
 	}
 	if c.Version < 7 {
 		c.MiniTimer = true
@@ -402,6 +400,12 @@ func Migrate(c Config) (Config, bool) {
 	}
 	if c.Version < 15 {
 		c.TrayTooltip = TrayTooltipNone
+	}
+	if c.Version < 16 {
+		if c.Background == "none" {
+			c.Background = BackgroundAcrylic
+		}
+		c.ReadableText = false
 	}
 	c.Version = Version
 	return c, true

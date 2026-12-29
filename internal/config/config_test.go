@@ -25,8 +25,8 @@ func TestDefault(t *testing.T) {
 	if c.Background != DefaultBackground {
 		t.Fatalf("background = %q, want %q", c.Background, DefaultBackground)
 	}
-	if !c.ReadableText {
-		t.Fatal("readable bands should start enabled")
+	if c.ReadableText {
+		t.Fatal("readable bands should start off")
 	}
 	if !c.MiniTimer {
 		t.Fatal("mini timer should start enabled")
@@ -36,6 +36,23 @@ func TestDefault(t *testing.T) {
 	}
 	if c.QuickCountdown != DefaultQuickCountdown || DefaultQuickCountdown != QuickCountdownOpenTUI {
 		t.Fatalf("quick countdown default = %q, want %q", c.QuickCountdown, DefaultQuickCountdown)
+	}
+}
+
+func TestMigrateV15Acrylic(t *testing.T) {
+	c := Default()
+	c.Version = 15
+	c.Background = "none"
+	c.ReadableText = true
+	c.MiniTimerBackground = MiniTimerBackgroundAcrylic
+	c, migrated := Migrate(c)
+	if !migrated || c.Version != Version || c.Background != BackgroundAcrylic ||
+		c.ReadableText || c.MiniTimerBackground != MiniTimerBackgroundAcrylic {
+		t.Fatalf("v15 migration mismatch: %+v", c)
+	}
+	c.ReadableText = true
+	if current, migrated := Migrate(c); migrated || !current.ReadableText {
+		t.Fatalf("current opt-in changed: %+v", current)
 	}
 }
 
@@ -253,8 +270,8 @@ func TestLoadMigratesV1(t *testing.T) {
 	if c.Background != DefaultBackground {
 		t.Fatalf("v1 background = %q, want %q", c.Background, DefaultBackground)
 	}
-	if !c.ReadableText {
-		t.Fatal("v1 migration should enable readable bands")
+	if c.ReadableText {
+		t.Fatal("v1 migration should leave readable bands off")
 	}
 	if !c.MiniTimer {
 		t.Fatal("v1 migration should enable the mini timer")
@@ -271,7 +288,7 @@ func TestLoadMigratesV1(t *testing.T) {
 	}
 	if !strings.Contains(string(data), fmt.Sprintf(`"version": %d`, Version)) ||
 		!strings.Contains(string(data), `"background": "aurora"`) ||
-		!strings.Contains(string(data), `"readable_text": true`) ||
+		!strings.Contains(string(data), `"readable_text": false`) ||
 		!strings.Contains(string(data), `"quick_countdown": "open_tui"`) ||
 		!strings.Contains(string(data), `"reduce_motion": false`) ||
 		!strings.Contains(string(data), `"completion_notifications": false`) ||
@@ -366,8 +383,8 @@ func TestLoadMigratesV4(t *testing.T) {
 		c.Volume != 40 || len(c.Presets) != 1 {
 		t.Fatalf("v4 migration lost settings: %+v", c)
 	}
-	if !c.ReadableText {
-		t.Fatal("v4 migration should enable readable bands")
+	if c.ReadableText {
+		t.Fatal("v4 migration should leave readable bands off")
 	}
 }
 
@@ -391,12 +408,12 @@ func TestLoadMigratesV5(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if c.Version != Version || c.Background != BackgroundNone ||
+	if c.Version != Version || c.Background != BackgroundAcrylic ||
 		c.Theme != ThemeVantablack || len(c.Presets) != 1 {
 		t.Fatalf("v5 migration lost settings: %+v", c)
 	}
-	if !c.ReadableText {
-		t.Fatal("v5 migration should enable readable bands")
+	if c.ReadableText {
+		t.Fatal("v5 migration should leave readable bands off")
 	}
 	if !c.MiniTimer {
 		t.Fatal("v5 migration should enable the mini timer")
@@ -481,7 +498,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	c := Default()
 	c.Theme = ThemeRistretto
 	c.Background = BackgroundStars
-	c.ReadableText = false
+	c.ReadableText = true
 	c.MiniTimer = false
 	c.MiniTimerPrimaryOnly = true
 	c.MiniTimerFullscreen = true
@@ -502,7 +519,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	if got.Theme != ThemeRistretto || got.Sound || len(got.Presets) != 4 ||
-		got.Background != BackgroundStars || got.ReadableText || got.MiniTimerSettings() != c.MiniTimerSettings() ||
+		got.Background != BackgroundStars || !got.ReadableText || got.MiniTimerSettings() != c.MiniTimerSettings() ||
 		got.QuickCountdown != c.QuickCountdown || got.SoundName != SoundMarimba || got.Volume != 35 {
 		t.Fatalf("round trip mismatch: %+v", got)
 	}

@@ -2334,10 +2334,11 @@ func TestCycleBackground(t *testing.T) {
 	}
 }
 
-func TestViewNoneIsTransparent(t *testing.T) {
+func TestViewAcrylicIsTransparent(t *testing.T) {
 	m, _ := testModel(80, 24)
+	m.terminalAcrylic = true
 	cfg := config.Default()
-	cfg.Background = config.BackgroundNone
+	cfg.Background = config.BackgroundAcrylic
 	m.applyConfig(protocol.ConfigMessage{ConfigPayload: protocol.NewConfigPayload(cfg)})
 	v := m.View()
 	if v.BackgroundColor != nil || v.ForegroundColor != nil {
@@ -2399,10 +2400,47 @@ func TestViewNoneIsTransparent(t *testing.T) {
 	}
 }
 
-func TestCompactNoneIsTransparent(t *testing.T) {
+func TestAcrylicFallbackAndReadableHint(t *testing.T) {
+	for _, size := range [][2]int{{48, 22}, {80, 24}, {120, 40}} {
+		w, h := size[0], size[1]
+		m, _ := testModel(w, h)
+		cfg := config.Default()
+		cfg.Background = config.BackgroundAcrylic
+		m.applyConfig(protocol.NewConfig(cfg))
+
+		c := canvas.New(w, h)
+		m.drawBackdrop(c, w, h)
+		if cell := c.At(0, 0); !cell.HasBG || cell.BG != m.pal.BG {
+			t.Fatalf("%dx%d unsupported acrylic must use the theme background: %+v", w, h, cell)
+		}
+		hint := copy.T(copy.HintEnableReadable)
+		if lines := render(m); !strings.Contains(lines[m.layout(w, h).statusY], hint) {
+			t.Fatalf("%dx%d missing the readable bands hint", w, h)
+		}
+		m.inputErr = "input error"
+		if plain := assertFrame(t, m, w, h); strings.Contains(plain, hint) || !strings.Contains(plain, m.inputErr) {
+			t.Fatalf("%dx%d hint should yield to input errors", w, h)
+		}
+		m.inputErr = ""
+		cfg.ReadableText = true
+		m.applyConfig(protocol.NewConfig(cfg))
+		if plain := assertFrame(t, m, w, h); strings.Contains(plain, hint) {
+			t.Fatalf("%dx%d hint should disappear once bands are enabled", w, h)
+		}
+		cfg.ReadableText = false
+		cfg.Background = config.BackgroundAurora
+		m.applyConfig(protocol.NewConfig(cfg))
+		if plain := assertFrame(t, m, w, h); strings.Contains(plain, hint) {
+			t.Fatalf("%dx%d hint should only appear with Acrylic", w, h)
+		}
+	}
+}
+
+func TestCompactAcrylicIsTransparent(t *testing.T) {
 	m, _ := testModel(40, 12)
+	m.terminalAcrylic = true
 	cfg := config.Default()
-	cfg.Background = config.BackgroundNone
+	cfg.Background = config.BackgroundAcrylic
 	cfg.ReadableText = false
 	m.applyConfig(protocol.ConfigMessage{ConfigPayload: protocol.NewConfigPayload(cfg)})
 	c := canvas.New(40, 12)
@@ -2511,7 +2549,7 @@ func TestViewNeverSetsTerminalColors(t *testing.T) {
 			v.BackgroundColor, v.ForegroundColor)
 	}
 	cfg := config.Default()
-	cfg.Background = config.BackgroundNone
+	cfg.Background = config.BackgroundAcrylic
 	m.applyConfig(protocol.ConfigMessage{ConfigPayload: protocol.NewConfigPayload(cfg)})
 	if v := m.View(); v.BackgroundColor != nil || v.ForegroundColor != nil {
 		t.Fatalf("none changed terminal colors: bg=%v fg=%v",
@@ -2528,8 +2566,9 @@ func TestViewNeverSetsTerminalColors(t *testing.T) {
 func lightStageModel(t *testing.T) *Model {
 	t.Helper()
 	m, _ := testModel(80, 24)
+	m.terminalAcrylic = true
 	cfg := config.Default()
-	cfg.Background = config.BackgroundNone
+	cfg.Background = config.BackgroundAcrylic
 	m.applyConfig(protocol.ConfigMessage{ConfigPayload: protocol.NewConfigPayload(cfg)})
 	m.termBGKnown = true
 	m.termLight = true
@@ -2706,8 +2745,9 @@ func assertBandRow(t *testing.T, c *canvas.Canvas, y int) {
 	}
 }
 
-func TestReadableBandsOnlyWithNone(t *testing.T) {
+func TestReadableBandsOnlyWithAcrylic(t *testing.T) {
 	m := lightStageModel(t)
+	m.cfg.ReadableText = true
 	m.input = "24h"
 	l := m.layout(48, 24)
 	c := canvas.New(48, 24)
@@ -2752,8 +2792,8 @@ func TestReadableBandsOnlyWithNone(t *testing.T) {
 	}
 
 	// A themed backdrop never gets readable bands, even when enabled.
-	m.cfg.ReadableText = true
 	cfg := config.Default()
+	cfg.ReadableText = true
 	cfg.Background = config.BackgroundAurora
 	m.applyConfig(protocol.ConfigMessage{ConfigPayload: protocol.NewConfigPayload(cfg)})
 	c = canvas.New(80, 24)
@@ -2769,7 +2809,8 @@ func TestReadableBandsFrame(t *testing.T) {
 	for _, size := range [][2]int{{80, 24}, {120, 40}} {
 		m, _ := testModel(size[0], size[1])
 		cfg := config.Default()
-		cfg.Background = config.BackgroundNone
+		cfg.Background = config.BackgroundAcrylic
+		cfg.ReadableText = true
 		m.applyConfig(protocol.ConfigMessage{ConfigPayload: protocol.NewConfigPayload(cfg)})
 		assertFrame(t, m, size[0], size[1])
 		l := m.layout(size[0], size[1])
@@ -2891,38 +2932,38 @@ func TestHelpCopyComplete(t *testing.T) {
 
 func TestToggleReadableText(t *testing.T) {
 	m, _ := testModel(80, 24)
-	if !m.cfg.ReadableText || !m.readableSupported {
-		t.Fatalf("readable bands should start on and supported: %+v", m.cfg)
+	if m.cfg.ReadableText || !m.readableSupported {
+		t.Fatalf("readable bands should start off and supported: %+v", m.cfg)
 	}
 	press(m, 'n', "n")
-	if m.cfg.ReadableText {
-		t.Fatal("n did not turn the bands off")
+	if !m.cfg.ReadableText {
+		t.Fatal("n did not turn the bands on")
 	}
-	if m.toast != copy.T(copy.ToastReadableOff) {
-		t.Fatalf("toast = %q, want %q", m.toast, copy.T(copy.ToastReadableOff))
+	if m.toast != copy.T(copy.ToastReadableOn) {
+		t.Fatalf("toast = %q, want %q", m.toast, copy.T(copy.ToastReadableOn))
 	}
 	press(m, 'n', "n")
-	if !m.cfg.ReadableText || m.toast != copy.T(copy.ToastReadableOn) {
-		t.Fatalf("n did not turn the bands back on: %+v toast=%q", m.cfg, m.toast)
+	if m.cfg.ReadableText || m.toast != copy.T(copy.ToastReadableOff) {
+		t.Fatalf("n did not turn the bands back off: %+v toast=%q", m.cfg, m.toast)
 	}
 }
 
 func TestApplyConfigReadableText(t *testing.T) {
 	m, _ := testModel(80, 24)
 	cfg := config.Default()
-	cfg.ReadableText = false
+	cfg.ReadableText = true
 	m.applyConfig(protocol.ConfigMessage{ConfigPayload: protocol.NewConfigPayload(cfg)})
-	if m.cfg.ReadableText || !m.readableSupported {
+	if !m.cfg.ReadableText || !m.readableSupported {
 		t.Fatalf("new daemon readable_text not applied: %+v supported=%v", m.cfg, m.readableSupported)
 	}
 
 	// An older daemon omits the pointer: keep the local choice and mark the
 	// command unsupported.
 	m.applyConfig(protocol.ConfigMessage{ConfigPayload: protocol.ConfigPayload{
-		Theme: config.ThemeCatppuccin, Background: config.BackgroundNone,
+		Theme: config.ThemeCatppuccin, Background: "none",
 		Sound: true, SoundName: config.DefaultSound, Volume: config.DefaultVolume,
 	}})
-	if m.cfg.ReadableText || m.readableSupported {
+	if !m.cfg.ReadableText || m.readableSupported || m.cfg.Background != config.BackgroundAcrylic {
 		t.Fatalf("old daemon reset the local choice: %+v supported=%v", m.cfg, m.readableSupported)
 	}
 }
@@ -2963,7 +3004,7 @@ func TestShowDustByBackground(t *testing.T) {
 		}
 	}
 	for _, name := range []string{
-		config.BackgroundNone, config.BackgroundStars, config.BackgroundFireflies,
+		config.BackgroundAcrylic, config.BackgroundStars, config.BackgroundFireflies,
 		config.BackgroundRain, config.BackgroundGrid,
 	} {
 		m.setBackdrop(name)

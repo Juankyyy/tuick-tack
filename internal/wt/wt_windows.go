@@ -1,6 +1,5 @@
-// Package wt reads Windows Terminal's configuration and opens the TUI in a
-// window that uses the user's default profile. It is read-only: it never
-// writes settings.json or the registry.
+// Package wt reads Windows Terminal's profiles and opens the TUI in a new
+// window. It never writes settings.json or the registry.
 package wt
 
 import (
@@ -123,18 +122,20 @@ func settingsPathsAt(local string, host Host) []string {
 // parseDefaultProfile accepts Windows Terminal's settings.json, which may be
 // JSONC (comments and trailing commas) and may start with a UTF-8 BOM.
 func parseDefaultProfile(data []byte) (string, bool) {
-	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
-	clean := stripTrailingCommas(stripComments(data))
-
 	var settings struct {
 		DefaultProfile string `json:"defaultProfile"`
 	}
-	if err := json.Unmarshal(clean, &settings); err != nil {
+	if err := unmarshalSettings(data, &settings); err != nil {
 		return "", false
 	}
 
 	profile := strings.TrimSpace(settings.DefaultProfile)
 	return profile, profile != ""
+}
+
+func unmarshalSettings(data []byte, settings any) error {
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+	return json.Unmarshal(stripTrailingCommas(stripComments(data)), settings)
 }
 
 // stripComments removes // and /* */ comments outside JSON strings. Newlines

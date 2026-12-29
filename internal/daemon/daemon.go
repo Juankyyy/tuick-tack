@@ -663,7 +663,7 @@ func (d *Daemon) Command(c *ipc.Session, msg protocol.ClientMessage) {
 	case protocol.TypeSetTheme:
 		d.setTheme(c, msg.Name)
 	case protocol.TypeSetBackground:
-		d.setBackground(c, msg.Name)
+		d.setBackground(c, protocol.DecodeBackground(msg.Name))
 	case protocol.TypeSetReadableText:
 		if msg.Enabled != nil {
 			d.setReadableText(c, *msg.Enabled)
@@ -933,8 +933,8 @@ func (d *Daemon) setBackground(c *ipc.Session, name string) {
 	d.commitConfig(c, cfg)
 }
 
-// setReadableText stores the black readable-text bands used by the transparent
-// "none" background and lets every connected TUI repaint.
+// setReadableText stores the black readable-text bands used by Acrylic and
+// lets every connected TUI repaint.
 func (d *Daemon) setReadableText(c *ipc.Session, enabled bool) {
 	d.configMu.Lock()
 	defer d.configMu.Unlock()

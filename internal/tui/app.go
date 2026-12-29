@@ -25,6 +25,7 @@ import (
 	"tuick-tack/internal/tui/notes"
 	"tuick-tack/internal/tui/theme"
 	release "tuick-tack/internal/update"
+	"tuick-tack/internal/wt"
 )
 
 type modalKind int
@@ -199,6 +200,7 @@ type Model struct {
 	// background, so set_background is safe to send. An older daemon leaves it
 	// empty and the TUI keeps the choice local for this session.
 	backgroundSupported bool
+	terminalAcrylic     bool
 	// readableSupported is true when the daemon's config carries readable_text,
 	// so set_readable_text is safe to send.
 	readableSupported                bool
@@ -311,6 +313,7 @@ func New(pipe string) *Model {
 	info, _ := install.Current()
 	m.installInfo = info
 	m.singleUpdate = platformMacOS
+	m.terminalAcrylic = wt.CurrentProfileAcrylic()
 	return m
 }
 
@@ -340,7 +343,7 @@ func newModel(pipe string, now func() time.Time, seed int64) *Model {
 }
 
 // Init starts the connection, the render tick and the terminal background
-// query used by the transparent "none" background.
+// query used by the acrylic background.
 func (m *Model) Init() tea.Cmd {
 	return tea.Batch(connectCmd(m.pipe), tickCmd(100*time.Millisecond), tea.RequestBackgroundColor)
 }
@@ -492,7 +495,7 @@ func (m *Model) handleConnected(msg connectedMsg) tea.Cmd {
 	if m.focusSeq != 0 {
 		cmds = append(cmds, m.sendFocus())
 	}
-	if m.noneBackground() {
+	if m.transparentStage() {
 		cmds = append(cmds, tea.RequestBackgroundColor)
 	}
 	if m.modal == modalStats {
@@ -633,7 +636,7 @@ func (m *Model) handleTick() tea.Cmd {
 func (m *Model) applyConfig(cfg protocol.ConfigMessage) {
 	// An older daemon has no background field. Keep the local choice in that
 	// case instead of resetting the screen on every unrelated config broadcast.
-	background := cfg.Background
+	background := protocol.DecodeBackground(cfg.Background)
 	supported := background != ""
 	if !config.ValidBackground(background) {
 		if background == "" && config.ValidBackground(m.cfg.Background) {
@@ -2196,15 +2199,22 @@ func (m *Model) cycleBackground() tea.Cmd {
 	return m.changeBackground(config.NextBackground(m.cfg.Background))
 }
 
+func (m *Model) backgroundLabel(name string) string {
+	if name == config.BackgroundAcrylic && !m.terminalAcrylic {
+		return copy.T(copy.BackgroundSolid)
+	}
+	return copy.BackgroundName(name)
+}
+
 func (m *Model) changeBackground(name string) tea.Cmd {
 	m.cfg.Background = name
 	m.setBackdrop(name)
-	m.showToast(copy.T(copy.ToastBackground, copy.BackgroundName(name)))
+	m.showToast(copy.T(copy.ToastBackground, m.backgroundLabel(name)))
 	var cmds []tea.Cmd
 	if m.connected && m.client != nil && m.backgroundSupported {
-		cmds = append(cmds, m.send(protocol.ClientMessage{Type: protocol.TypeSetBackground, Name: name}))
+		cmds = append(cmds, m.send(protocol.ClientMessage{Type: protocol.TypeSetBackground, Name: protocol.EncodeBackground(name)}))
 	}
-	if name == config.BackgroundNone {
+	if m.transparentStage() {
 		// The terminal profile may have changed; refresh the light/dark stage
 		// palette when the user enters the transparent background.
 		cmds = append(cmds, tea.RequestBackgroundColor)
@@ -2213,7 +2223,7 @@ func (m *Model) changeBackground(name string) tea.Cmd {
 }
 
 // toggleReadableText switches the black bands that make stage text legible over
-// any terminal background. The setting only has an effect with "none"; it is
+// the acrylic background. The setting only has an effect with Acrylic; it is
 // persisted by the daemon when the daemon knows the command.
 func (m *Model) toggleReadableText() tea.Cmd {
 	m.cfg.ReadableText = !m.cfg.ReadableText

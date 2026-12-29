@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/windows"
 )
 
 func TestHostFromDelegation(t *testing.T) {
@@ -185,5 +187,64 @@ func TestLaunchArgs(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("args[%d] = %q, want %q (all: %v)", i, got[i], want[i], got)
 		}
+	}
+}
+
+func TestAcrylicProfile(t *testing.T) {
+	const acrylicID = "{d1d4cfe5-418f-41e3-9f3e-beb700a1f019}"
+	const defaultID = "{cbad74ce-2787-426e-9c2e-4beff88a91c2}"
+	const generatedID = "{6aee76d0-284c-5a14-b5dd-3a9285912b37}"
+	data := []byte(`{
+		"defaultProfile": "` + defaultID + `",
+		"profiles": {
+			"defaults": {"useAcrylic": true, "opacity": 75},
+			"list": [
+				{"guid":"` + defaultID + `", "opacity": 100},
+				{"guid":"` + acrylicID + `"},
+				{"guid":"{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}", "useAcrylic":false},
+				{"name":"Example Shell","source":"Example.Terminal","useAcrylic":false},
+			],
+		},
+	}`)
+	for _, tc := range []struct {
+		id      string
+		acrylic bool
+	}{
+		{acrylicID, true},
+		{defaultID, false},
+		{generatedID, false},
+		{"{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}", false},
+		{"{bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb}", true},
+	} {
+		id, err := windows.GUIDFromString(tc.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if acrylic := profileAcrylic(data, id); acrylic != tc.acrylic {
+			t.Errorf("profileAcrylic(%q) = %v; want %v", tc.id, acrylic, tc.acrylic)
+		}
+	}
+}
+
+func TestAcrylicFromPathsRequiresAgreement(t *testing.T) {
+	dir := t.TempDir()
+	stable := filepath.Join(dir, "stable.json")
+	preview := filepath.Join(dir, "preview.json")
+	const guid = "{d1d4cfe5-418f-41e3-9f3e-beb700a1f019}"
+	if err := os.WriteFile(stable, []byte(`{"profiles":{"list":[{"guid":"`+guid+`","useAcrylic":true,"opacity":75}]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(preview, []byte(`{"profiles":{"list":[{"guid":"`+guid+`","useAcrylic":false,"opacity":75}]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id, err := windows.GUIDFromString(guid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !acrylicFromPaths([]string{stable}, id) || acrylicFromPaths([]string{preview}, id) {
+		t.Fatal("an identified installation should use its own profile")
+	}
+	if acrylicFromPaths([]string{stable, preview}, id) || acrylicFromPaths([]string{preview, stable}, id) {
+		t.Fatal("undetermined host with conflicting settings should stay solid")
 	}
 }

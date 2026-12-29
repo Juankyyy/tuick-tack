@@ -99,8 +99,8 @@ validation and QA, and would be announced separately from the Windows releases.
 | **At zero** | The selected sound at the chosen volume, an alert tray icon, and full-screen pixel-art confetti. On Windows the timer returns to idle within 30 seconds. |
 | **Sound pack** | Eight original sounds (Chime, Marimba, Digital, Deep, Pulse, Coin, Wave and Blip), loudness-matched so switching sounds does not change how loud the alert feels; 0–100% volume in 5% steps, with preview and mute. |
 | **Thirteen themes** | Catppuccin Mocha (default), Tokyo Night, Dracula, Material Palenight, Gruvbox, Nord, Everforest, Kanagawa, Rose Pine, Osaka Jade, Ristretto, Matte Black and Vantablack. Preview them in **Settings → Theme**. |
-| **Seven backgrounds** | Aurora (the original), Stars, Fireflies, Rain, Tide, Sunset and None. The daemon remembers your choice from **Settings → Background**. |
-| **Readable `none`** | With None, the text that floats over the terminal gets a tight black backing, so it stays legible on white, acrylic or a background image. Change this in **Settings → Appearance → Advanced → Readable bands**. |
+| **Seven backgrounds** | Aurora (the original), Stars, Fireflies, Rain, Tide, Sunset and Acrylic / Solid. The daemon remembers your choice from **Settings → Background**. |
+| **Acrylic / Solid** | Shows as Acrylic when the current Windows Terminal profile supports it, or Solid otherwise. Press `n` for optional black reading bands, or use **Settings → Appearance → Advanced → Readable bands**. |
 | **Single instance** | Running the executable again focuses the open TUI; it never duplicates the daemon. |
 | **Quick countdown** | `tuicktack 5m` starts a countdown from any terminal: open the TUI in the current tab or run it in the background. Press `c` for **Settings** to choose; the default is **Open TUI**. |
 | **Installer (Windows)** | Per-user install in `Documents\tuick-tack`, Start Menu shortcut, uninstaller; no admin. |
@@ -184,7 +184,7 @@ reports that the active countdown was left unchanged and exits with an error.
 
 On Windows, left click opens the TUI, or brings the open one to the front. Right click opens the menu.
 
-When Windows Terminal is your default terminal, **Open Tuick-Tack** starts the TUI in a new Windows Terminal window with your default profile, so the `none` background keeps your acrylic, opacity or background image. The app only reads that profile; it never writes `settings.json` or changes your terminal colors. If Windows Terminal is not the default, it uses a normal console window. Opening `tuick-tack.exe` or the Start Menu shortcut directly does the same: the first console window is replaced by one with your default profile (a brief window may appear first).
+When Windows Terminal is your default terminal, **Open Tuick-Tack** starts the TUI in a new Windows Terminal window with your default profile. Opening `tuick-tack.exe` or the Start Menu shortcut directly does the same (a brief window may appear first). When launched from a shell, Tuick-Tack stays in that tab and uses its profile. The app only reads profiles; it never writes `settings.json` or changes your terminal colors. If Windows Terminal is not the default, new windows use a normal console.
 
 The right-click menu and preset submenu use Catppuccin Mocha with rounded corners and a
 subtle border. Windows uses its standard menu in High Contrast or when a screen reader is
@@ -274,10 +274,11 @@ see `SPEC.md` §8.
 
 ```json
 {
-  "version": 14,
+  "version": 16,
   "theme": "catppuccin",
   "background": "aurora",
-  "readable_text": true,
+  "readable_text": false,
+  "tray_tooltip": "none",
   "quick_countdown": "open_tui",
   "reduce_motion": false,
   "completion_notifications": false,
@@ -295,9 +296,9 @@ see `SPEC.md` §8.
 ```
 
 The daemon is the only writer and writes atomically. A corrupt config is backed up as
-`config.bad-<timestamp>.json` and replaced with defaults. Older configs are migrated to version 14:
+`config.bad-<timestamp>.json` and replaced with defaults. Older configs are migrated to version 16:
 version 1 gets Digital at 80%; versions 2 and 3 keep their sound and volume; versions 1–4
-start with the original Aurora background; versions 1–5 enable `readable_text`; versions 1–6
+start with the original Aurora background; versions 1–6
 enable the mini timer. The original themes migrate to the library: Midnight becomes Catppuccin,
 Ember becomes Ristretto and Mono becomes Vantablack. Version 9 preserves the existing
 `mini_timer` switch and adds optional
@@ -307,17 +308,19 @@ Version 11 adds `reduce_motion` and `completion_notifications`, both off by defa
 Version 12 drops the old terminal size and position fields. The terminal decides where and
 at what size it opens, and the TUI adapts when you resize it. Version 13 adds
 `mini_timer_background`, preserving the original `solid` background by default. Version 14
-migrates old `tinted_acrylic` preferences to `acrylic`.
+migrates old `tinted_acrylic` preferences to `acrylic` for the Mini timer. Version 15 defaults
+to the native tray tooltip. Version 16 replaces the TUI's `none` with `acrylic` and leaves
+reading bands off until enabled.
 
-`readable_text` defaults to `true` and controls the black reading bands used by `none`; `n`
+`readable_text` defaults to `false` and controls the black reading bands used by `acrylic`; `n`
 toggles it. `quick_countdown` defaults to `open_tui` and is changed only through the daemon's
 **Settings** panel (`c` in the TUI) or its configuration command.
 
 `background` is `aurora` (the original), `stars`, `fireflies`, `rain`, `waves`, `grid` (shown
-as **Sunset**) or `none`. Press `b` in the TUI to cycle; the daemon stores the choice and every
+as **Sunset**) or `acrylic`. Press `b` in the TUI to cycle; the daemon stores the choice and every
 open TUI picks it up. The theme only changes the palette, so any background works with every
 theme. Aurora keeps the original dust field and Tide shares it; Stars, Fireflies, Rain, Sunset and
-none are clean or carry their own particles.
+Acrylic are clean or carry their own particles.
 
 `t` opens the theme picker: moving the cursor previews the palette across the whole TUI, `Enter`
 applies it and `Esc` restores the current one. The palettes are recreated from Catppuccin, Tokyo
@@ -326,19 +329,19 @@ Kanagawa, Rose Pine, Osaka Jade, Ristretto, Matte Black and Vantablack. Their mu
 and danger tones are tuned so panels stay readable at AA contrast. The selection is saved by the
 daemon and survives restarts.
 
-`none` leaves the terminal background untouched: the app paints no empty cells and never sets
-the terminal background or foreground color, so a custom background, image or acrylic shows
-through. UI panels, buttons and the progress bar keep their own backgrounds. The seven-row clock
-keeps its block shadow, which turns light gray on a light terminal. The four-row clock has no
-shadow. The finish flash is skipped while the confetti still plays.
+**Acrylic** reveals the blur of the current Windows Terminal profile when **Enable acrylic
+material** is on and **Background opacity** is below 100% in that profile's **Appearance**
+settings. No extra profile is required. The TUI detects acrylic from Windows Terminal's
+`settings.json`; appearance supplied only by profile extensions may not be detected. When
+acrylic isn't detected, the same preference uses the theme's solid background and appears as
+**Solid** in Settings and when cycling backgrounds. Panels, buttons and the progress bar keep
+their own backgrounds.
 
-With `none`, the text that floats directly on the terminal (wordmark, version, state, subline,
-label, duration field, key hints, update notice, status and compact fallback) gets a tight black
-backing with one cell of margin and light theme ink. Press `n` to turn the bands off; the daemon
-remembers the choice. The countdown, progress bar, chips, buttons and modals never get a band.
-With the bands off, the TUI asks the terminal for its real background color (OSC 11) and adapts
-the stage text and countdown to a light background; a dark terminal, no reply or any other
-ambient background keeps the active palette.
+Black reading bands are off by default. The main view quietly shows `[n] Enable readable bands`
+when the status row is free. Press `n` to toggle them; the daemon remembers the choice.
+The countdown, progress bar, chips, buttons and modals never get a band. On an acrylic
+profile, the TUI uses the terminal's reported background color to adapt the text and countdown
+to light backgrounds.
 
 The daemon appends one line per finished countdown to `history.jsonl` (local time, planned and
 real elapsed time, label and outcome: completed, stopped or replaced). It keeps the newest 2000

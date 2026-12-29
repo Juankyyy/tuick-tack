@@ -252,6 +252,35 @@ func TestSettingsReachableFromEveryStage(t *testing.T) {
 	}
 }
 
+func TestBackgroundLabelMatchesTerminal(t *testing.T) {
+	for _, tc := range []struct {
+		acrylic bool
+		label   string
+	}{{false, "Solid"}, {true, "Acrylic"}} {
+		t.Run(tc.label, func(t *testing.T) {
+			m, _ := testModel(80, 24)
+			m.terminalAcrylic = tc.acrylic
+			press(m, 'c', "c")
+			m.settingsCursor = settingBackground
+			press(m, tea.KeyLeft, "")
+			if m.cfg.Background != config.BackgroundAcrylic {
+				t.Fatalf("stored preference = %q, want %q", m.cfg.Background, config.BackgroundAcrylic)
+			}
+			if frame := assertFrame(t, m, 80, 24); !strings.Contains(frame, tc.label) {
+				t.Fatalf("Settings does not display %q:\n%s", tc.label, frame)
+			}
+			if want := copy.T(copy.ToastBackground, tc.label); m.toast != want {
+				t.Fatalf("toast = %q, want %q", m.toast, want)
+			}
+			press(m, tea.KeyEscape, "")
+			press(m, '?', "?")
+			if frame := assertFrame(t, m, 80, 24); !strings.Contains(frame, copy.T(copy.HelpReadableNote, tc.label)) {
+				t.Fatalf("Help does not use the %q label:\n%s", tc.label, frame)
+			}
+		})
+	}
+}
+
 func TestSettingsNavigationAndPreviews(t *testing.T) {
 	m, _ := testModel(48, 22)
 	press(m, 'c', "c")
@@ -275,8 +304,8 @@ func TestSettingsNavigationAndPreviews(t *testing.T) {
 
 	press(m, tea.KeyDown, "")
 	press(m, tea.KeyLeft, "")
-	if m.cfg.Background != config.BackgroundNone || !m.noneBackground() {
-		t.Fatal("Left should wrap from Aurora to None")
+	if m.cfg.Background != config.BackgroundAcrylic || !m.acrylicBackground() {
+		t.Fatal("Left should wrap from Aurora to Acrylic")
 	}
 	press(m, tea.KeyDown, "")
 	press(m, tea.KeyEnter, "")
@@ -374,8 +403,9 @@ func TestSettingsAdditionalPreferencesLayout(t *testing.T) {
 	if got := m.advancedSettingValue(advancedReadable); got != readableValue {
 		t.Errorf("Readable bands value = %q, want %q", got, readableValue)
 	}
-	if !strings.Contains(advancedFrame, copy.T(copy.HelpReadableNote)) || !strings.Contains(advancedFrame, readableValue) {
-		t.Fatalf("Readable bands should explain the None-only condition:\n%s", advancedFrame)
+	readableNote := copy.T(copy.HelpReadableNote, "Solid")
+	if !strings.Contains(advancedFrame, readableNote) || !strings.Contains(advancedFrame, readableValue) {
+		t.Fatalf("Readable bands should explain the Solid-only condition:\n%s", advancedFrame)
 	}
 	r := m.modalRect(rect{x: 0, y: 0, w: 48, h: 22}, 56, 11)
 	x, right := r.x+2, r.x+2+(r.w-4)-1
@@ -400,8 +430,8 @@ func TestSettingsAdditionalPreferencesLayout(t *testing.T) {
 			t.Errorf("Advanced row %q is not aligned in the shared row layout", copy.T(key))
 		}
 	}
-	if got := strings.TrimRight(string([]rune(advancedScreen[r.y+r.h-4])[x:right+1]), " "); got != copy.T(copy.HelpReadableNote) {
-		t.Errorf("Advanced note = %q, want %q", got, copy.T(copy.HelpReadableNote))
+	if got := strings.TrimRight(string([]rune(advancedScreen[r.y+r.h-4])[x:right+1]), " "); got != readableNote {
+		t.Errorf("Advanced note = %q, want %q", got, readableNote)
 	}
 	if row := string([]rune(advancedScreen[r.y+r.h-3])[x : right+1]); !strings.HasPrefix(row, copy.T(copy.SettingsHint)) {
 		t.Errorf("Advanced hint row = %q", row)
@@ -640,12 +670,12 @@ func TestAdvancedSettingsSendCommands(t *testing.T) {
 		t.Fatal("clicking Advanced did not open the panel")
 	}
 
-	// Readable bands always toggles, even with a non-None background; the
-	// effect simply waits for None. Both Enter and the change arrows work.
+	// Readable bands always toggles, even with another background selected.
+	// Both Enter and the change arrows work.
 	if m.advancedSettingValue(advancedReadable) != settingOnOff(m.cfg.ReadableText) {
 		t.Fatalf("Readable bands shows %q with background %q", m.advancedSettingValue(advancedReadable), m.cfg.Background)
 	}
-	if frame := assertFrame(t, m, 80, 24); !strings.Contains(frame, copy.T(copy.HelpReadableNote)) {
+	if frame := assertFrame(t, m, 80, 24); !strings.Contains(frame, copy.T(copy.HelpReadableNote, "Solid")) {
 		t.Fatalf("Readable bands note missing while editable:\n%s", frame)
 	}
 	before := m.cfg.ReadableText
@@ -657,7 +687,7 @@ func TestAdvancedSettingsSendCommands(t *testing.T) {
 		t.Fatalf("send result = %#v", sent)
 	}
 	if m.cfg.ReadableText == before {
-		t.Fatal("Readable bands did not toggle with a non-None background")
+		t.Fatal("Readable bands did not toggle without Acrylic")
 	}
 	select {
 	case got := <-backend.cmds:
@@ -712,7 +742,7 @@ func TestAdvancedSettingsSendCommands(t *testing.T) {
 	}
 }
 
-func TestReadableBandsTogglesOfflineWithNonNoneBackground(t *testing.T) {
+func TestReadableBandsTogglesOfflineWithoutAcrylic(t *testing.T) {
 	m, _ := testModel(80, 24)
 	m.connected = false
 	m.modal = modalSettingsAdvanced

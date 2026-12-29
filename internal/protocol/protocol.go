@@ -480,7 +480,7 @@ func NewConfigPayload(c config.Config) ConfigPayload {
 	p := ConfigPayload{
 		Presets:        append([]config.Preset(nil), c.Presets...),
 		Theme:          c.Theme,
-		Background:     c.Background,
+		Background:     EncodeBackground(c.Background),
 		ReadableText:   &readable,
 		QuickCountdown: &quick,
 		ReduceMotion:   &c.ReduceMotion,
@@ -495,6 +495,22 @@ func NewConfigPayload(c config.Config) ConfigPayload {
 		p.TrayTooltip = &c.TrayTooltip
 	}
 	return p
+}
+
+// EncodeBackground keeps the wire identifier that older peers understand.
+func EncodeBackground(name string) string {
+	if name == config.BackgroundAcrylic {
+		return "none"
+	}
+	return name
+}
+
+// DecodeBackground maps the wire identifier to the current app setting.
+func DecodeBackground(name string) string {
+	if name == "none" {
+		return config.BackgroundAcrylic
+	}
+	return name
 }
 
 // NewConfig builds a config broadcast.
@@ -662,7 +678,7 @@ func (m ClientMessage) Validate() *ErrorMessage {
 		}
 		return nil
 	case TypeSetBackground:
-		if !config.ValidBackground(m.Name) {
+		if !config.ValidBackground(DecodeBackground(m.Name)) {
 			return invalid(CodeInvalidBackground, fmt.Sprintf("unknown background %q", m.Name))
 		}
 		return nil

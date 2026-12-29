@@ -122,6 +122,7 @@ func TestSetReadableTextPersists(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	store := config.NewStore(path)
 	cfg := config.Default()
+	cfg.ReadableText = true
 	if err := store.Save(cfg); err != nil {
 		t.Fatal(err)
 	}

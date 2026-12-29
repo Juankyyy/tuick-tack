@@ -505,7 +505,7 @@ func (m *Model) settingValue(row setting) string {
 	case settingTheme:
 		return copy.ThemeLabel(m.cfg.Theme) + " ›"
 	case settingBackground:
-		return copy.BackgroundName(m.cfg.Background)
+		return m.backgroundLabel(m.cfg.Background)
 	case settingAdvanced:
 		return "›"
 	case settingSound:
@@ -553,8 +553,8 @@ func (m *Model) advancedNote() string {
 	}
 	switch m.advancedCursor {
 	case advancedReadable:
-		if !m.noneBackground() {
-			return copy.T(copy.HelpReadableNote)
+		if !m.acrylicBackground() {
+			return copy.T(copy.HelpReadableNote, m.backgroundLabel(config.BackgroundAcrylic))
 		}
 	case advancedReduceMotion:
 		return copy.T(copy.SettingsMotionNote)
