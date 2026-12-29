@@ -353,7 +353,7 @@ func TestSettingsOfflineAndCompact(t *testing.T) {
 func TestHelpShowsSettingsHint(t *testing.T) {
 	for _, size := range [][2]int{{80, 24}, {120, 40}} {
 		m, _ := testModel(size[0], size[1])
-		press(m, '?', "?")
+		press(m, 'h', "h")
 		frame := assertFrame(t, m, size[0], size[1])
 		key, desc := splitHelpKey(copy.T(copy.HelpSettings))
 		if !strings.Contains(frame, key) || !strings.Contains(frame, desc) {
@@ -365,7 +365,7 @@ func TestHelpShowsSettingsHint(t *testing.T) {
 		}
 	}
 	m, _ := testModel(48, 22)
-	press(m, '?', "?")
+	press(m, 'h', "h")
 	frame := assertFrame(t, m, 48, 22)
 	if !strings.Contains(frame, copy.T(copy.HelpSettings)) {
 		t.Errorf("narrow help is missing %q:\n%s", copy.T(copy.HelpSettings), frame)
@@ -378,7 +378,7 @@ func TestHelpShowsSettingsHint(t *testing.T) {
 	if m.modal != modalNone {
 		t.Fatal("c did not close Settings")
 	}
-	press(m, '?', "?")
+	press(m, 'h', "h")
 	press(m, 'c', "c")
 	if m.modal != modalSettings {
 		t.Fatal("c did not open Settings from Help")
@@ -431,7 +431,7 @@ func TestBackgroundLabelMatchesTerminal(t *testing.T) {
 				t.Fatalf("toast = %q, want %q", m.toast, want)
 			}
 			press(m, tea.KeyEscape, "")
-			press(m, '?', "?")
+			press(m, 'h', "h")
 			if frame := assertFrame(t, m, 80, 24); !strings.Contains(frame, copy.T(copy.HelpReadableNote, tc.label)) {
 				t.Fatalf("Help does not use the %q label:\n%s", tc.label, frame)
 			}

@@ -113,7 +113,8 @@ validation and QA, and would be announced separately from the Windows releases.
 | Context | Keys |
 |---|---|
 | Idle | Type a duration directly (for example, `25m`); `Backspace` deletes; `Enter` or click the start hint to start it |
-| On the main screen | `c` or click **[c] Settings**; `s` statistics; `u` check/install update; `?` help; `q` close |
+| On the main screen | `c` or click **[c] Settings**; `s` statistics; `u` check/install update; `h` help; `q` close |
+| Help | `h`, `Esc`, `Backspace` or `Enter` closes Help |
 | Idle | `←` `→` select a preset; `Enter` starts it when the duration field is empty; click a preset to start it directly; `p` manages presets |
 | Running / Paused | `Space` pause/resume; `←` `→` move between the buttons; `Enter` press the focused button; `Esc` ask to stop; `+` / `-` ±1 min |
 | Finished | `r` restart; `Enter` / `Esc` close the celebration (it also closes itself after 10 s) |
@@ -135,8 +136,8 @@ arrow keys or click the arrows. Closing the panel keeps the selected theme.
 Duration formats: `25` = 25 minutes · `12:30` = 12 min 30 s · `90s` · `1h30m` · `1:02:03`.
 The accepted range is one second to 24 hours.
 
-> In idle, `s` and `m` add a unit when the input already contains a number (`90s`, `25m`);
-> on an empty (or otherwise incomplete) input, `s` opens Statistics and `m` toggles the sound.
+> In idle, `h`, `s` and `m` add a unit when the duration input accepts one (`1h`, `90s`, `25m`).
+> Otherwise, `h` opens Help, `s` opens Statistics and `m` toggles the sound.
 > `q` leaves the daemon running; use `Shift+Q` to close the TUI and the daemon together.
 
 **Settings** is grouped into General, Appearance, Alerts and Taskbar, with extra spacing
@@ -152,7 +153,7 @@ the same row. Disabled settings show why they are unavailable when selected.
 
 On the main screen you can also use `t` (theme picker, idle only), `v`
 (sound panel), `w` (mini timer panel), `b` (cycle backgrounds), `n` (readable bands), `m`
-(mute), or `M` (toggle mini timer). The same shortcuts are listed in `?` Help.
+(mute), or `M` (toggle mini timer). The same shortcuts are listed in Help (`h`).
 
 - **General → Start with Windows** starts the daemon at sign-in without opening a terminal.
 - **Alerts → Completion notifications** shows a silent Windows toast when the countdown
@@ -287,9 +288,9 @@ see `SPEC.md` §8.
 
 ```json
 {
-  "version": 17,
+  "version": 18,
   "theme": "catppuccin",
-  "background": "aurora",
+  "background": "aurora_veil",
   "aurora_veil_style": "free_ends",
   "readable_text": false,
   "tray_tooltip": "none",
@@ -310,7 +311,7 @@ see `SPEC.md` §8.
 ```
 
 The daemon is the only writer and writes atomically. A corrupt config is backed up as
-`config.bad-<timestamp>.json` and replaced with defaults. Older configs are migrated to version 16:
+`config.bad-<timestamp>.json` and replaced with defaults. Older configs are migrated to version 18:
 version 1 gets Digital at 80%; versions 2 and 3 keep their sound and volume; versions 1–4
 start with the original Aurora background; versions 1–6
 enable the mini timer. The original themes migrate to the library: Midnight becomes Catppuccin,
@@ -324,7 +325,8 @@ at what size it opens, and the TUI adapts when you resize it. Version 13 adds
 `mini_timer_background`, preserving the original `solid` background by default. Version 14
 migrates old `tinted_acrylic` preferences to `acrylic` for the Mini timer. Version 15 defaults
 to the native tray tooltip. Version 16 replaces the TUI's `none` with `acrylic` and leaves
-reading bands off until enabled. Version 18 replaces retired backgrounds with Aurora Veil,
+reading bands off until enabled. Version 17 adds the Aurora Veil style, defaulting to Free Ends.
+Version 18 replaces retired backgrounds with Aurora Veil,
 preserving the selected veil style and other preferences.
 
 `readable_text` defaults to `false` and controls the black reading bands used by `acrylic`; `n`

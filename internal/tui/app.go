@@ -1541,7 +1541,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		switch text {
-		case "p", "v", "w", "t", "s", "b", "?", settingsKey:
+		case "p", "v", "w", "t", "s", "b", settingsKey:
 			return nil
 		}
 	} else {
@@ -1565,7 +1565,17 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 
-	switch m.status() {
+	status := m.status()
+	if text == "h" {
+		if status == engine.Idle && m.acceptsHours() {
+			m.appendInput(text)
+		} else if !m.compact() {
+			m.modal = modalHelp
+		}
+		return nil
+	}
+
+	switch status {
 	case engine.Running, engine.Paused:
 		return m.handleTimerKey(key)
 	case engine.Finished:
@@ -1597,9 +1607,6 @@ func (m *Model) handleIdleKey(key tea.Key) tea.Cmd {
 		if len(m.cfg.Presets) > 0 {
 			m.selected = (m.selected + 1) % len(m.cfg.Presets)
 		}
-		return nil
-	case text == "?":
-		m.modal = modalHelp
 		return nil
 	case text == "v":
 		m.openSound()
@@ -1633,7 +1640,7 @@ func (m *Model) handleIdleKey(key tea.Key) tea.Cmd {
 			return nil
 		}
 		return m.toggleSound()
-	case isDigitText(text) || text == ":" || text == "h":
+	case isDigitText(text) || text == ":":
 		m.appendInput(text)
 		return nil
 	}
@@ -1667,9 +1674,6 @@ func (m *Model) handleTimerKey(key tea.Key) tea.Cmd {
 		return m.adjust(60)
 	case text == "-":
 		return m.adjust(-60)
-	case text == "?":
-		m.modal = modalHelp
-		return nil
 	case text == "v":
 		m.openSound()
 		return nil
@@ -1698,9 +1702,6 @@ func (m *Model) handleFinishedKey(key tea.Key) tea.Cmd {
 	case text == "r":
 		m.leaveFinished()
 		return m.send(protocol.ClientMessage{Type: protocol.TypeRestart})
-	case text == "?":
-		m.modal = modalHelp
-		return nil
 	case text == "v":
 		m.openSound()
 		return nil
@@ -1781,7 +1782,7 @@ func (m *Model) handleModalKey(key tea.Key) tea.Cmd {
 			m.openSettings()
 			return nil
 		}
-		if key.Code == tea.KeyEscape || key.Code == tea.KeyEnter || text == "?" {
+		if key.Code == tea.KeyEscape || key.Code == tea.KeyEnter || text == "h" {
 			m.modal = modalNone
 		}
 		return nil
@@ -2603,6 +2604,11 @@ func (m *Model) acceptsUnit() bool {
 	}
 	last := m.input[len(m.input)-1]
 	return last != 'h' && last != 'm' && last != 's'
+}
+
+func (m *Model) acceptsHours() bool {
+	// Clock notation and durations with an hour component cannot add "h".
+	return len(m.input) < maxDurationInput && !strings.ContainsAny(m.input, ":h") && m.acceptsUnit()
 }
 
 func (m *Model) selectedPreset() (config.Preset, bool) {

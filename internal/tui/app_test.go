@@ -1148,11 +1148,14 @@ func TestCompactKeepsTypingAndBlocksOverlays(t *testing.T) {
 	for _, key := range []struct {
 		code rune
 		text string
-	}{{'p', "p"}, {'v', "v"}, {'?', "?"}} {
+	}{{'p', "p"}, {'v', "v"}, {'h', "h"}} {
 		press(m, key.code, key.text)
 		if m.modal != modalNone {
 			t.Fatalf("compact mode opened modal %v with %q", m.modal, key.text)
 		}
+	}
+	if m.input != "25h" {
+		t.Fatalf("compact mode typed %q, want 25h", m.input)
 	}
 }
 
@@ -1177,7 +1180,7 @@ func TestCompactStopConfirmation(t *testing.T) {
 
 func TestCompactHidesAndRestoresModal(t *testing.T) {
 	m, _ := testModel(80, 24)
-	press(m, '?', "?")
+	press(m, 'h', "h")
 	if m.modal != modalHelp {
 		t.Fatalf("modal = %v, want help", m.modal)
 	}
@@ -1904,7 +1907,7 @@ func TestModalsOpenAndClose(t *testing.T) {
 	if m.modal != modalNone {
 		t.Fatalf("escape should close presets, got %v", m.modal)
 	}
-	press(m, '?', "?")
+	press(m, 'h', "h")
 	if m.modal != modalHelp {
 		t.Fatalf("modal = %v, want help", m.modal)
 	}
@@ -2881,9 +2884,68 @@ func TestReadableBandsFrame(t *testing.T) {
 	}
 }
 
+func TestHelpShortcut(t *testing.T) {
+	for _, status := range []engine.Status{engine.Idle, engine.Running, engine.Paused, engine.Finished} {
+		t.Run(string(status), func(t *testing.T) {
+			m, _ := testModel(80, 24)
+			m.state.Status = string(status)
+			plain := assertFrame(t, m, 80, 24)
+			if !strings.Contains(plain, "[h] help") || strings.Contains(plain, "[?] help") {
+				t.Fatalf("main screen does not show the current help shortcut:\n%s", plain)
+			}
+
+			press(m, '?', "?")
+			if m.modal != modalNone {
+				t.Fatal("? should no longer open Help")
+			}
+			for _, closeKey := range []struct {
+				code rune
+				text string
+			}{{'h', "h"}, {tea.KeyEscape, ""}, {tea.KeyBackspace, ""}, {tea.KeyEnter, ""}} {
+				press(m, 'h', "h")
+				if m.modal != modalHelp {
+					t.Fatal("h did not open Help")
+				}
+				press(m, closeKey.code, closeKey.text)
+				if m.modal != modalNone {
+					t.Fatalf("key %+v did not close Help", closeKey)
+				}
+			}
+		})
+	}
+}
+
+func TestHelpShortcutPreservesDurationUnits(t *testing.T) {
+	for _, tc := range []struct {
+		input    string
+		want     string
+		openHelp bool
+	}{
+		{input: "1", want: "1h"},
+		{input: "0", want: "0h"},
+		{input: "1h30m", want: "1h30m", openHelp: true},
+		{input: "30m1", want: "30m1h"},
+		{input: "12:30", want: "12:30", openHelp: true},
+		{input: "1h30", want: "1h30", openHelp: true},
+		{input: strings.Repeat("1", maxDurationInput), want: strings.Repeat("1", maxDurationInput), openHelp: true},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			m, _ := testModel(80, 24)
+			for _, ch := range tc.input {
+				press(m, ch, string(ch))
+			}
+			press(m, 'h', "h")
+			if m.input != tc.want || (m.modal == modalHelp) != tc.openHelp {
+				t.Fatalf("h gave input %q and modal %v, want input %q and Help open=%t",
+					m.input, m.modal, tc.want, tc.openHelp)
+			}
+		})
+	}
+}
+
 func TestHelpShowsReadableBands(t *testing.T) {
 	m, _ := testModel(80, 24)
-	press(m, '?', "?")
+	press(m, 'h', "h")
 	plain := assertFrame(t, m, 80, 24)
 	key, desc := splitHelpKey(copy.T(copy.HelpReadable))
 	if !strings.Contains(plain, key) || !strings.Contains(plain, desc) {
@@ -2894,7 +2956,7 @@ func TestHelpShowsReadableBands(t *testing.T) {
 func TestHelpWideLayoutAlignsDescriptions(t *testing.T) {
 	for _, size := range [][2]int{{80, 24}, {120, 40}} {
 		m, _ := testModel(size[0], size[1])
-		press(m, '?', "?")
+		press(m, 'h', "h")
 		lines := render(m)
 		columnX := func(needle string) int {
 			t.Helper()
@@ -2908,7 +2970,7 @@ func TestHelpWideLayoutAlignsDescriptions(t *testing.T) {
 		}
 		left := []string{
 			"start the duration", "pause or resume", "stop (asks first)",
-			"adjust one minute", "restart when it finishes", "pick a preset",
+			"adjust one minute", "restart after finish", "pick a preset",
 		}
 		wantLeft := columnX(left[0])
 		for _, desc := range left[1:] {
@@ -2916,7 +2978,10 @@ func TestHelpWideLayoutAlignsDescriptions(t *testing.T) {
 				t.Errorf("%dx%d %q starts at x=%d, want %d", size[0], size[1], desc, got, wantLeft)
 			}
 		}
-		right := []string{"presets", "sound", "mute or unmute", "statistics", "check for updates"}
+		right := []string{"presets", "sound", "mute or unmute", "Statistics", "check for updates", "cycle backgrounds"}
+		if platformMiniTimer {
+			right = append(right, "toggle mini timer")
+		}
 		wantRight := columnX(right[0])
 		for _, desc := range right[1:] {
 			if got := columnX(desc); got != wantRight {
@@ -2932,11 +2997,12 @@ func TestHelpWideLayoutAlignsDescriptions(t *testing.T) {
 
 func TestHelpNarrowFallbackAtMinimumWindow(t *testing.T) {
 	m, _ := testModel(48, 22)
-	press(m, '?', "?")
+	press(m, 'h', "h")
 	plain := assertFrame(t, m, 48, 22)
 	for _, want := range []string{
 		copy.T(copy.HelpNarrowStartPause),
 		copy.T(copy.HelpNarrowCancelAdjust),
+		copy.T(copy.HelpNarrowRepeat),
 		copy.T(copy.HelpNarrowPanelsMore),
 		copy.T(copy.HelpNarrowQuit),
 		copy.T(copy.HelpNarrowQuitAll),
@@ -2947,6 +3013,9 @@ func TestHelpNarrowFallbackAtMinimumWindow(t *testing.T) {
 	}
 	if strings.Contains(plain, copy.T(copy.HelpFormats)) {
 		t.Error("narrow help should not render the wide duration examples")
+	}
+	if platformMiniTimer && !strings.Contains(plain, copy.T(copy.HelpNarrowMiniTimer)) {
+		t.Error("narrow Help is missing the mini timer shortcuts")
 	}
 	for _, want := range []string{
 		copy.T(copy.HelpNarrowDisplay),
