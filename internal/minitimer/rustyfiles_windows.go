@@ -10,10 +10,7 @@ import (
 
 const dockPollInterval = 80 // milliseconds; dock icons and panels can move between desktop probes
 
-var (
-	procGetWindowLongW  = user32.NewProc("GetWindowLongW")
-	procGetWindowRgnBox = user32.NewProc("GetWindowRgnBox")
-)
+var procGetWindowRgnBox = user32.NewProc("GetWindowRgnBox")
 
 type dockWindow struct {
 	hwnd     windows.HWND
@@ -107,7 +104,7 @@ func (w *Widget) appendRustyDocks(trays []trayInfo, foreground windows.HWND, mon
 		if dock == nil {
 			continue
 		}
-		fullscreen := fullscreenOverSlot(w.windows, dock.anchor, foreground, info.Monitor, dock.edge.unproject(dock.band))
+		fullscreen := fullscreenOverSlot(w.windows, dock.anchor, foreground, info, dock.edge.unproject(dock.band))
 		target := trayInfo{
 			monitor: monitor, primary: info.Flags&monitorInfoPrimary != 0, visible: true,
 			horizontal: true, fullscreen: fullscreen, dpi: dpi, dock: dock,

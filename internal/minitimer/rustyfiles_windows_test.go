@@ -120,9 +120,11 @@ func TestRustyStartOnSecondaryWhilePrimaryIsFullscreen(t *testing.T) {
 	primary := rect{0, 0, 1920, 1080}
 	secondary := rect{-1920, 0, 0, 1080}
 	bar := rect{0, 1032, 1920, 1080}
+	primaryInfo := monitorInfo{Monitor: primary, Work: rect{0, 0, 1920, 1032}, Flags: monitorInfoPrimary}
+	primaryIsland := dockWindow{hwnd: 5, monitor: 1, bounds: rect{5, 4, 83, 44}, island: true}
 	island := dockWindow{hwnd: 3, monitor: 2, bounds: rect{-1915, 1036, -1837, 1076}, island: true}
 	start := dockWindow{hwnd: 4, monitor: 2, bounds: rect{-1914, 350, -1366, 1076}}
-	fullscreenWindow := desktopWindow{hwnd: 2, frame: primary}
+	fullscreenWindow := desktopWindow{hwnd: 2, frame: primary, maximized: true, style: 0x170B0000}
 	state := engine.State{Status: engine.Running}
 	settings := config.MiniTimerSettings{Enabled: true}
 	for _, tt := range []struct {
@@ -134,8 +136,8 @@ func TestRustyStartOnSecondaryWhilePrimaryIsFullscreen(t *testing.T) {
 		{name: "Start focused on secondary", withStart: true, wantStartX: start.bounds.Right + 8},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			zOrder := []desktopWindow{fullscreenWindow, {hwnd: 1}, {hwnd: island.hwnd}}
-			dockWindows := []dockWindow{island}
+			zOrder := []desktopWindow{fullscreenWindow, {hwnd: 1}, {hwnd: primaryIsland.hwnd}, {hwnd: island.hwnd}}
+			dockWindows := []dockWindow{primaryIsland, island}
 			foreground := fullscreenWindow.hwnd
 			if tt.withStart {
 				zOrder = append([]desktopWindow{{hwnd: start.hwnd}}, zOrder...)
@@ -144,14 +146,19 @@ func TestRustyStartOnSecondaryWhilePrimaryIsFullscreen(t *testing.T) {
 			}
 			desktop := desktopInfo{trays: []trayInfo{
 				{monitor: 1, primary: true, visible: true, horizontal: true, dpi: 96, rect: bar,
-					fullscreen: fullscreenOverTray(zOrder, 1, foreground, primary, bar)},
+					fullscreen: fullscreenOverTray(zOrder, 1, foreground, primaryInfo, bar)},
 			}}
 			widget := Widget{windows: zOrder, dockWindows: dockWindows}
 			desktop.trays = widget.appendRustyDocks(desktop.trays, foreground, func(monitor uintptr, _ windows.HWND) (monitorInfo, int, bool) {
-				if monitor != 2 {
+				switch monitor {
+				case 1:
+					return primaryInfo, 96, true
+				case 2:
+					return monitorInfo{Monitor: secondary}, 96, true
+				default:
 					t.Fatalf("unexpected monitor probe: %d", monitor)
+					return monitorInfo{}, 0, false
 				}
-				return monitorInfo{Monitor: secondary}, 96, true
 			})
 			got := desktop.selectTray(2, state, settings)
 			if got.monitor != 2 || got.rect.Left != tt.wantStartX || !secondary.covers(got.rect) {

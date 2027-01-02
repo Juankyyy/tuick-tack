@@ -13,6 +13,10 @@ const (
 	dwmExtendedFrameBounds = 9
 	dwmCloaked             = 14
 
+	gwlStyle     = ^uintptr(15) // -16
+	wsCaption    = 0x00C00000
+	wsThickFrame = 0x00040000
+
 	notificationNotPresent   = 1
 	notificationPresentation = 4
 	notificationQuietTime    = 6
@@ -21,6 +25,7 @@ const (
 var (
 	primaryTrayClass   = windows.StringToUTF16Ptr("Shell_TrayWnd")
 	secondaryTrayClass = windows.StringToUTF16Ptr("Shell_SecondaryTrayWnd")
+	procGetWindowLongW = user32.NewProc("GetWindowLongW")
 )
 
 type trayInfo struct {
@@ -39,6 +44,21 @@ type desktopWindow struct {
 	hwnd      windows.HWND
 	frame     rect
 	maximized bool
+	style     uint32
+}
+
+func (w desktopWindow) fullscreenOn(info monitorInfo) bool {
+	if !w.frame.covers(info.Monitor) {
+		return false
+	}
+	if !w.maximized {
+		return true
+	}
+	// Some browsers keep the maximized state in fullscreen but remove their
+	// caption and resize frame. Only count those windows when they extend
+	// past the work area; a normal borderless maximization can fill it.
+	return !info.Work.empty() && !info.Work.covers(info.Monitor) &&
+		w.style != 0 && w.style&wsCaption != wsCaption && w.style&wsThickFrame == 0
 }
 
 type desktopInfo struct {
@@ -121,7 +141,7 @@ func (w *Widget) probeDesktop() desktopInfo {
 		}
 		visible := isWindowVisible(windows.Handle(hwnd))
 		onScreen := visible
-		fullscreen := fullscreenOverTray(w.windows, hwnd, foreground, info.Monitor, bar)
+		fullscreen := fullscreenOverTray(w.windows, hwnd, foreground, info, bar)
 		// An auto-hidden bar can leave a sliver on screen or extend into an
 		// adjacent display. The slot must fit inside the visible portion.
 		bar = bar.intersect(info.Monitor)
@@ -163,20 +183,20 @@ func desktopUnavailable(state uint32) bool {
 // background fullscreen window only blocks a taskbar when it is above that
 // bar and still exposed over its left side. The active fullscreen window
 // also counts when Explorer keeps the taskbar window above it in the list.
-func fullscreenOverTray(windowsInZOrder []desktopWindow, tray, foreground windows.HWND, monitor, bar rect) bool {
-	leftSlot := bar.intersect(monitor)
+func fullscreenOverTray(windowsInZOrder []desktopWindow, tray, foreground windows.HWND, info monitorInfo, bar rect) bool {
+	leftSlot := bar.intersect(info.Monitor)
 	leftSlot.Right = min(leftSlot.Right, leftSlot.Left+int32(LayoutFor(6).Width)+16)
-	return fullscreenOverSlot(windowsInZOrder, tray, foreground, monitor, leftSlot)
+	return fullscreenOverSlot(windowsInZOrder, tray, foreground, info, leftSlot)
 }
 
-func fullscreenOverSlot(windowsInZOrder []desktopWindow, tray, foreground windows.HWND, monitor, slot rect) bool {
+func fullscreenOverSlot(windowsInZOrder []desktopWindow, tray, foreground windows.HWND, info monitorInfo, slot rect) bool {
 	covered := false
 	for _, win := range windowsInZOrder {
 		if win.hwnd == tray {
 			covered = true
 			continue
 		}
-		if !win.maximized && win.frame.covers(monitor) && (win.hwnd == foreground || !covered) {
+		if win.fullscreenOn(info) && (win.hwnd == foreground || !covered) {
 			return true
 		}
 		if !slot.empty() && win.frame.covers(slot) {
@@ -227,7 +247,12 @@ func (w *Widget) collectWindow(hwnd windows.HWND, _ uintptr) uintptr {
 		return 1
 	}
 	maximized, _, _ := procIsZoomed.Call(uintptr(hwnd))
-	w.windows = append(w.windows, desktopWindow{hwnd: hwnd, frame: frame, maximized: maximized != 0})
+	win := desktopWindow{hwnd: hwnd, frame: frame, maximized: maximized != 0}
+	if win.maximized {
+		style, _, _ := procGetWindowLongW.Call(uintptr(hwnd), gwlStyle)
+		win.style = uint32(style)
+	}
+	w.windows = append(w.windows, win)
 	return 1
 }
 

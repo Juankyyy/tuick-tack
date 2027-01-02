@@ -14,6 +14,9 @@ func TestSelectTray(t *testing.T) {
 		rect: rect{-1920, 1008, 0, 1080}}
 	right := trayInfo{monitor: 3, visible: true, horizontal: true, dpi: 120,
 		rect: rect{1920, 1020, 3840, 1080}}
+	primaryBounds := rect{0, 0, 1920, 1080}
+	primaryInfo := monitorInfo{Monitor: primaryBounds, Work: rect{0, 0, 1920, 1032}}
+	full := desktopWindow{hwnd: 2, frame: primaryBounds, maximized: true, style: 0x170B0000}
 	tests := []struct {
 		name          string
 		current       uintptr
@@ -39,7 +42,9 @@ func TestSelectTray(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			d := desktopInfo{trays: []trayInfo{primary, left, right}, shellBounds: tt.shell, env: tt.global}
-			d.trays[0].fullscreen = tt.fullscreen
+			if tt.fullscreen {
+				d.trays[0].fullscreen = fullscreenOverTray([]desktopWindow{{hwnd: 1}, full}, 1, full.hwnd, primaryInfo, primary.rect)
+			}
 			d.trays[0].visible = !tt.primaryHidden
 			s := config.MiniTimerSettings{Enabled: true, PrimaryOnly: tt.primaryOnly, AllowFullscreen: tt.allow}
 			if got := d.selectTray(tt.current, engine.State{Status: engine.Paused}, s); got.monitor != tt.want {
@@ -93,27 +98,35 @@ func TestDesktopUnavailable(t *testing.T) {
 
 func TestFullscreenOverTray(t *testing.T) {
 	monitor := rect{0, 0, 1920, 1080}
+	work := rect{0, 0, 1920, 1032}
 	bar := rect{0, 1032, 1920, 1080}
 	full := desktopWindow{hwnd: 2, frame: monitor}
 	tray := desktopWindow{hwnd: 1}
 	ordinary := desktopWindow{hwnd: 3, frame: rect{0, 0, 1500, 1032}, maximized: true}
+	maximized := desktopWindow{hwnd: full.hwnd, frame: monitor, maximized: true, style: wsCaption | wsThickFrame}
+	browserFullscreen := desktopWindow{hwnd: full.hwnd, frame: monitor, maximized: true, style: 0x170B0000} // Helium on YouTube
 	for _, tt := range []struct {
 		name   string
 		order  []desktopWindow
 		active bool
+		work   rect
 		want   bool
 	}{
-		{"fullscreen exposed on the other monitor", []desktopWindow{ordinary, full, tray}, false, true},
-		{"taskbar restored in front of background fullscreen", []desktopWindow{ordinary, tray, full}, false, false},
-		{"background fullscreen covered over the widget slot", []desktopWindow{{hwnd: 3, frame: rect{0, 800, 500, 1080}}, full, tray}, false, false},
-		{"foreground fullscreen with topmost taskbar", []desktopWindow{tray, full}, true, true},
+		{"fullscreen exposed on the other monitor", []desktopWindow{ordinary, full, tray}, false, work, true},
+		{"taskbar restored in front of background fullscreen", []desktopWindow{ordinary, tray, full}, false, work, false},
+		{"background fullscreen covered over the widget slot", []desktopWindow{{hwnd: 3, frame: rect{0, 800, 500, 1080}}, full, tray}, false, work, false},
+		{"foreground fullscreen with topmost taskbar", []desktopWindow{tray, full}, true, work, true},
+		{"maximized browser in fullscreen with topmost taskbar", []desktopWindow{tray, browserFullscreen}, true, work, true},
+		{"maximized window with a standard frame", []desktopWindow{tray, maximized}, true, work, false},
+		{"normal borderless maximization with auto-hidden taskbar", []desktopWindow{tray, browserFullscreen}, true, monitor, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			foreground := ordinary.hwnd
 			if tt.active {
 				foreground = full.hwnd
 			}
-			if got := fullscreenOverTray(tt.order, tray.hwnd, foreground, monitor, bar); got != tt.want {
+			info := monitorInfo{Monitor: monitor, Work: tt.work}
+			if got := fullscreenOverTray(tt.order, tray.hwnd, foreground, info, bar); got != tt.want {
 				t.Fatalf("fullscreen over tray = %v, want %v", got, tt.want)
 			}
 		})
