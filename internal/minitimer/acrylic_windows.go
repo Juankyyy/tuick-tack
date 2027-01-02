@@ -18,7 +18,7 @@ const (
 	accentDisabled         = 0
 	accentAcrylicBlur      = 4
 	accentClipToRegion     = 0x10
-	acrylicNeutralGradient = 0x77000000 // ABGR: a neutral dark base for the clock's light ink
+	acrylicClearGradient   = 0x01000000 // ABGR: acrylic needs nonzero alpha to keep the blur.
 	spiGetHighContrast     = 0x0042
 	highContrastOn         = 0x00000001
 )
@@ -55,7 +55,7 @@ func (w *Widget) syncAcrylic(requested bool) {
 		w.disableAcrylic()
 		return
 	}
-	if !setWindowAccent(w.hwnd, accentAcrylicBlur, acrylicNeutralGradient) {
+	if !setWindowAccent(w.hwnd, accentAcrylicBlur, acrylicClearGradient) {
 		w.disableAcrylic()
 		return
 	}
@@ -221,7 +221,7 @@ func acrylicWindowRegion(l Layout) uintptr {
 }
 
 func drawAcrylicPixels(pixels []uint32, l Layout, grid *canvas.Canvas, border uint32) {
-	clear(pixels) // Let the neutral backdrop show through the whole interior.
+	clear(pixels) // Let the blurred backdrop show through the whole interior.
 	radius := 2 * cornerRadius(l.Cell)
 	for y := 0; y < l.Height; y++ {
 		outer := acrylicInset(y, l.Height, radius)

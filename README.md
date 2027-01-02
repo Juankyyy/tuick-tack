@@ -68,6 +68,8 @@ the remaining time and a progress bar on the Windows taskbar or next to the rust
 so you can glance at it while working in another app.
 With **Display → Automatic** and **Show over fullscreen** off, the Mini timer moves
 to an available taskbar or Dock on another monitor when fullscreen covers the primary display.
+On Windows 11 22H2 or later, **Settings → Mini timer → Background → Acrylic** blurs
+what's behind the timer without a theme tint or a visible dark overlay.
 
 In **Settings**, set **Taskbar → Tray tooltip** to **Detailed** to see the original duration and
 estimated finish time when you hover over the tray icon. Click the icon to reopen
