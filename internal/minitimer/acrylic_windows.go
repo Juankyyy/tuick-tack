@@ -14,13 +14,13 @@ import (
 )
 
 const (
-	wcaAccentPolicy        = 19
-	accentDisabled         = 0
-	accentAcrylicBlur      = 4
-	accentClipToRegion     = 0x10
-	acrylicClearGradient   = 0x01000000 // ABGR: acrylic needs nonzero alpha to keep the blur.
-	spiGetHighContrast     = 0x0042
-	highContrastOn         = 0x00000001
+	wcaAccentPolicy      = 19
+	accentDisabled       = 0
+	accentAcrylicBlur    = 4
+	accentClipToRegion   = 0x10
+	acrylicClearGradient = 0x01000000 // ABGR: acrylic needs nonzero alpha to keep the blur.
+	spiGetHighContrast   = 0x0042
+	highContrastOn       = 0x00000001
 )
 
 var (
